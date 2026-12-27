@@ -334,10 +334,11 @@ void PathfindBackground::finish()
 
 void PathfindBackground::discard()
 {
-	for (Int i = 0; i < m_startedCount; ++i)
+	Int i;
+	for (i = 0; i < m_startedCount; ++i)
 		m_searchers[i]->stop();
 
-	for (Int i = 0; i < m_startedCount; ++i)
+	for (i = 0; i < m_startedCount; ++i)
 	{
 		m_gaveUpCount += m_searchers[i]->gaveUp();
 		m_searchers[i]->discard();
