@@ -40,10 +40,6 @@ public:
 	void blockCalculateZones(	PathfindCell **map, PathfindLayer layers[], const IRegion2D &bounds);	///< Does zone calculations.
 	zoneStorageType getEffectiveZone(LocomotorSurfaceTypeMask acceptableSurfaces, Bool crusher, zoneStorageType zone) const;
 
-	void clearMarkedPassable() {m_markedPassable = false;}
-	Bool isPassable() {return m_markedPassable;}
-	void setPassable(Bool pass) {m_markedPassable = pass;}
-
 	Bool getInteractsWithBridge() const {return m_interactsWithBridge;}
 	void setInteractsWithBridge(Bool interacts) {m_interactsWithBridge = interacts;}
 
@@ -70,6 +66,5 @@ protected:
 	zoneStorageType *m_groundRubbleZones;
 	zoneStorageType *m_crusherZones;
 	Bool					m_interactsWithBridge;
-	Bool					m_markedPassable;
 };
 typedef ZoneBlock *ZoneBlockP;

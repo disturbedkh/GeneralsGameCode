@@ -43,7 +43,7 @@ Int GameMain()
 	int exitcode = 0;
 
 	// TheSuperHackers @feature disturbedkh 25/12/2026 Start the threads that share the work of the game.
-	// Only rendering uses them so far, so a headless game does not need them unless it was asked to use them.
+	// Results do not depend on them. A headless game often runs next to others, so it uses them only if it was asked to.
 	if (!TheGlobalData->m_headless || TheGlobalData->m_jobThreads > 0)
 	{
 		JobSystemClass::Init(TheGlobalData->m_jobThreads);

@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include "PathfindCostIndex.h"
+
 class PathfindCell;
 
 // TheSuperHackers @info The PathfindCellList class acts as a new management class for the pathfindcell open and closed lists
@@ -26,21 +28,31 @@ class PathfindCellList
 	friend class PathfindCell;
 
 public:
-	PathfindCellList() : m_head(nullptr), m_tail(nullptr) {}
+	PathfindCellList(); ///< A list without an index. It is walked along to find the place of a cell.
+
+	// The open and the closed list of a pathfinder share the index, but only the open list is sorted with it.
+	PathfindCellList(PathfindCostIndex &index, Bool isOpenList) : m_head(nullptr), m_tail(nullptr), m_index(index), m_isOpenList(isOpenList) {}
 
 #if RETAIL_COMPATIBLE_PATHFINDING
-	void reset(PathfindCell* newHead = nullptr) { m_head = newHead; m_tail = nullptr; }
+	void reset(PathfindCell* newHead = nullptr) { m_head = newHead; m_tail = nullptr; if (m_isOpenList) resetIndex(); }
 #else
-	void reset() { m_head = nullptr; m_tail = nullptr; }
+	void reset() { m_head = nullptr; m_tail = nullptr; if (m_isOpenList) resetIndex(); }
 #endif
 
+	void restore(PathfindCell* head, PathfindCell* tail, Bool isInOrder); ///< Take over a list that was linked elsewhere.
+
 	PathfindCell* getHead() const { return m_head; }
+	PathfindCell* getTail() const { return m_tail; }
 
 	Bool empty() const { return m_head == nullptr; }
 
 	Bool canReverseSort(PathfindCell& currentCell) const;
 
 private:
+	void resetIndex();
+
 	PathfindCell* m_head;
 	PathfindCell* m_tail;
+	PathfindCostIndex& m_index;
+	const Bool m_isOpenList;
 };

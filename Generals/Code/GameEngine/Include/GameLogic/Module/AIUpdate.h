@@ -42,6 +42,7 @@ class DozerAIInterface;
 class Object;
 class Path;
 class PathfindServicesInterface;
+struct PathfindRequest;
 class PathNode;
 class PhysicsBehavior;
 #ifdef ALLOW_SURRENDER
@@ -450,6 +451,8 @@ private:
 
 public:
 	void doPathfind( PathfindServicesInterface *pathfinder );
+	enum { MAX_PATHFIND_REQUESTS = 2 };
+	Bool getPathfindRequest( Int number, PathfindRequest &request ) const;	///< Returns false if there is no such search that doPathfind is likely to do.
 	void requestPath( Coord3D *destination, Bool isGoalDestination );	///< Queues a request to pathfind to destination.
 	void requestAttackPath( ObjectID victimID, const Coord3D* victimPos );	///< computes path to attack the current target, returns false if no path
 	void requestApproachPath( Coord3D *destination );	///< computes path to attack the current target, returns false if no path
@@ -466,7 +469,7 @@ public:
 	Bool isQuickPathAvailable( const Coord3D *destination ) const;  ///< does a path (using quick pathfind) exist between us and the destination
 	Int getNumFramesBlocked() const {return m_blockedFrames;}
 	Bool isBlockedAndStuck() const {return m_isBlockedAndStuck;}
-	Bool canComputeQuickPath(); ///< Returns true if we can quickly comput a path.  Usually missiles & the like that just move straight to the destination.
+	Bool canComputeQuickPath() const; ///< Returns true if we can quickly comput a path.  Usually missiles & the like that just move straight to the destination.
 	Bool computeQuickPath(const Coord3D *destination); ///< Computes a quick path to the destination.
 
 	Bool isMoving() const;

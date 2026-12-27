@@ -28,6 +28,7 @@
 #include "Common/CommandLine.h"
 #include "Common/CRCDebug.h"
 #include "Common/Diagnostic/SearchCheck.h"
+#include "GameLogic/Pathfinder/PathfindBackground.h"
 #include "Common/FileSystem.h"
 #include "Common/version.h"
 #include "Common/WorkingDirectory.h"
@@ -451,6 +452,16 @@ Int parseJobThreads(char *args[], int num)
 	if (num > 1)
 	{
 		TheWritableGlobalData->m_jobThreads = atoi(args[1]);
+		return 2;
+	}
+	return 1;
+}
+
+Int parsePathfindCheck(char *args[], int num)
+{
+	if (num > 1)
+	{
+		PathfindBackground::setCheckFileName(args[1]);
 		return 2;
 	}
 	return 1;
@@ -1316,6 +1327,7 @@ static CommandLineParam paramsForStartup[] =
 	// Check that searches for objects do not change the simulation and find the same in all threads at once. Differences
 	// and statistics are written to the given file. This makes the game slower.
 	{ "-searchCheck", parseSearchCheck },
+	{ "-pathfindCheck", parsePathfindCheck },
 
 	// TheSuperHackers @feature disturbedkh 25/12/2026
 	// Spread work inside the game over 1..N threads. (1 does everything in the main thread.)

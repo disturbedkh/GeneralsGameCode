@@ -52,6 +52,7 @@ PathfindCell::~PathfindCell()
  */
 void PathfindCell::reset()
 {
+	PathfindMapChanges::onMapChanged();
 	m_type = CELL_CLEAR;
 	m_flags = NO_UNITS;
 	m_zone = 0;
@@ -229,6 +230,7 @@ void PathfindCell::releaseInfo()
  */
 void PathfindCell::setGoalUnit(ObjectID unitID, const ICoord2D &pos )
 {
+	PathfindMapChanges::onUnitsChanged(pos);
 	if (unitID==INVALID_ID) {
 		// removing goal.
 		if (m_info) {
@@ -301,6 +303,7 @@ void PathfindCell::setGoalAircraft(ObjectID unitID, const ICoord2D &pos )
  */
 void PathfindCell::setPosUnit(ObjectID unitID, const ICoord2D &pos )
 {
+	PathfindMapChanges::onUnitsChanged(pos);
 	if (unitID==INVALID_ID) {
 		// removing position.
 		if (m_info) {
@@ -365,6 +368,7 @@ ObjectID PathfindCell::getObstacleID() const
  */
 Bool PathfindCell::setTypeAsObstacle( Object *obstacle, Bool isFence, const ICoord2D &pos )
 {
+	PathfindMapChanges::onMapChanged();
 	if (m_type!=CELL_CLEAR && m_type != CELL_IMPASSABLE) {
 		return false;
 	}
@@ -423,6 +427,7 @@ Bool PathfindCell::setTypeAsObstacle( Object *obstacle, Bool isFence, const ICoo
  */
 void PathfindCell::setType( CellType type )
 {
+	PathfindMapChanges::onMapChanged();
 #if RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION
 	if (s_useFixedPathfinding) {
 		if (m_obstacleID != INVALID_ID) {
@@ -453,6 +458,7 @@ void PathfindCell::setType( CellType type )
  */
 Bool PathfindCell::removeObstacle( Object *obstacle )
 {
+	PathfindMapChanges::onMapChanged();
 	if (m_type == CELL_RUBBLE) {
 		m_type = CELL_CLEAR;
 	}
@@ -482,12 +488,136 @@ Bool PathfindCell::removeObstacle( Object *obstacle )
 	return true;
 }
 
+/**
+ * Whether the place of this cell in the open list can be looked up. It has to be the same place that is found by walking.
+ */
+Bool PathfindCell::canUseIndex( PathfindCellList &list ) const
+{
+#if RETAIL_COMPATIBLE_PATHFINDING
+	// The walk of the retail compatible sorting ends after this many cells.
+	if (!s_useFixedPathfinding && list.m_index.getCount() > PATHFIND_CELLS_PER_FRAME)
+		return false;
+
+	return list.m_index.isUsedWith(s_useFixedPathfinding);
+#else
+	return list.m_index.isUsedWith(true);
+#endif
+}
+
+/**
+ * Remember this cell as the last one of its total cost, if it is. The cell has to be in the open list.
+ */
+void PathfindCell::addToIndex( PathfindCellList &list )
+{
+	PathfindCostIndex &index = list.m_index;
+	if (!index.isValid())
+		return;
+
+	m_info->m_searchNumber = index.getSearchNumber();
+	m_info->m_openCost = m_info->m_totalCost;
+	index.addCount();
+
+	const PathfindCellInfo *next = m_info->m_nextOpen;
+	if (!next || next->m_openCost != m_info->m_openCost)
+		index.setLast(m_info->m_openCost, m_info);
+}
+
+/**
+ * Forget this cell. The cell has to be in the open list still.
+ */
+void PathfindCell::removeFromIndex( PathfindCellList &list )
+{
+	PathfindCostIndex &index = list.m_index;
+	if (!index.isValid())
+		return;
+
+	if (m_info->m_searchNumber != index.getSearchNumber() || !m_info->m_open)
+	{
+		// This cell was left over by an earlier search. Taking it out of its list can change the list of this search.
+		index.invalidate();
+		return;
+	}
+
+	m_info->m_searchNumber = 0;
+	index.removeCount();
+
+	// The total cost of the cell can have changed already, but not the one that it was sorted by.
+	if (index.getLast(m_info->m_openCost) == m_info)
+	{
+		PathfindCellInfo *previous = m_info->m_prevOpen;
+		if (previous && previous->m_openCost == m_info->m_openCost)
+			index.setLast(m_info->m_openCost, previous);
+		else
+			index.clearLast(m_info->m_openCost);
+	}
+}
+
+/**
+ * Put this cell into the open list at the place that the index tells.
+ */
+Bool PathfindCell::insertWithIndex( PathfindCellList &list )
+{
+	if (!canUseIndex(list))
+	{
+		list.m_index.invalidate();
+		return false;
+	}
+
+	PathfindCellInfo *previous;
+#if RETAIL_COMPATIBLE_PATHFINDING
+	if (!s_useFixedPathfinding)
+	{
+		// After all cells that do not cost more.
+		previous = list.m_index.findLast(m_info->m_totalCost);
+	}
+	else
+#endif
+	{
+		// Between the cells with the same total cost, the ones with the greater cost so far come first.
+		previous = list.m_index.findLastBelow(m_info->m_totalCost);
+		PathfindCellInfo *next = previous ? previous->m_nextOpen : list.m_head->m_info;
+		while (next && !hasHigherPriority(m_info, next))
+		{
+			previous = next;
+			next = next->m_nextOpen;
+		}
+	}
+
+	PathfindCellInfo *next = previous ? previous->m_nextOpen : list.m_head->m_info;
+
+	m_info->m_prevOpen = previous;
+	m_info->m_nextOpen = next;
+
+	if (previous)
+		previous->m_nextOpen = m_info;
+	else
+		list.m_head = this;
+
+	if (next)
+		next->m_prevOpen = m_info;
+#if RETAIL_COMPATIBLE_PATHFINDING
+	else if (s_useFixedPathfinding)
+#else
+	else
+#endif
+		list.m_tail = this;
+
+	addToIndex(list);
+	return true;
+}
+
 #if RETAIL_COMPATIBLE_PATHFINDING
 // Retail compatible insertion sort
 void PathfindCell::forwardInsertionSortRetailCompatible(PathfindCellList& list)
 {
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
+
+	// Adding a cell twice breaks the links of the list.
+	if (m_info->m_open || m_info->m_closed)
+		list.m_index.invalidate();
+	else
+		list.m_index.addMark();
 
 	// mark the newCell as being on the open list
 	m_info->m_open = true;
@@ -498,8 +628,12 @@ void PathfindCell::forwardInsertionSortRetailCompatible(PathfindCellList& list)
 		list.m_head = this;
 		m_info->m_prevOpen = nullptr;
 		m_info->m_nextOpen = nullptr;
+		addToIndex(list);
 		return;
 	}
+
+	if (insertWithIndex(list))
+		return;
 
 	// insertion sort
 	PathfindCell* currentCell = list.m_head;
@@ -549,6 +683,12 @@ void PathfindCell::forwardInsertionSort(PathfindCellList& list)
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
 
+	// Adding a cell twice breaks the links of the list.
+	if (m_info->m_open || m_info->m_closed)
+		list.m_index.invalidate();
+	else
+		list.m_index.addMark();
+
 	// mark the new cell as being on the open list
 	m_info->m_open = true;
 	m_info->m_closed = false;
@@ -558,8 +698,12 @@ void PathfindCell::forwardInsertionSort(PathfindCellList& list)
 		m_info->m_nextOpen = nullptr;
 		list.m_head = this;
 		list.m_tail = this;
+		addToIndex(list);
 		return;
 	}
+
+	if (insertWithIndex(list))
+		return;
 
 	// If the node needs inserting before the current list head
 	if (hasHigherPriority(m_info, list.m_head->m_info)) {
@@ -595,6 +739,12 @@ void PathfindCell::reverseInsertionSort(PathfindCellList& list)
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed == FALSE && m_info->m_open == FALSE, ("Serious error - Invalid flags. jba"));
 
+	// Adding a cell twice breaks the links of the list.
+	if (m_info->m_open || m_info->m_closed)
+		list.m_index.invalidate();
+	else
+		list.m_index.addMark();
+
 	// mark the new cell as being on the open list
 	m_info->m_open = true;
 	m_info->m_closed = false;
@@ -604,8 +754,12 @@ void PathfindCell::reverseInsertionSort(PathfindCellList& list)
 		m_info->m_nextOpen = nullptr;
 		list.m_tail = this;
 		list.m_head = this;
+		addToIndex(list);
 		return;
 	}
+
+	if (insertWithIndex(list))
+		return;
 
 	// If the node needs inserting after the current list tail
 	if (!hasHigherPriority(m_info, list.m_tail->m_info)) {
@@ -661,6 +815,7 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 {
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+	removeFromIndex(list);
 	if (m_info->m_nextOpen)
 		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
 	else {
@@ -672,6 +827,8 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 	else
 		list.m_head = getNextOpen();
 
+	if (m_info->m_open && !m_info->m_closed)
+		list.m_index.removeMark();
 	m_info->m_open = false;
 	m_info->m_nextOpen = nullptr;
 	m_info->m_prevOpen = nullptr;
@@ -681,6 +838,8 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 /// remove all cells from "open" list
 Int PathfindCell::releaseOpenList( PathfindCellList &list )
 {
+	list.m_index.invalidate();
+
 	Int count = 0;
 	while (list.m_head) {
 		count++;
@@ -693,6 +852,12 @@ Int PathfindCell::releaseOpenList( PathfindCellList &list )
 		// TheSuperHackers @info This is only here to catch a crash point in the retail compatible pathfinding
 		// One crash mode is where a cell has no PathfindCellInfo, resulting in a nullptr access and a crash.
 		// Therefore we signal that we need to clean the maps cells and the PathfindCellInfos
+		if(!curInfo && !PathfindCellInfoPool::getCurrent().isShared()) {
+			// This is only a copy of the map, and it is not going to be used any more.
+			PathfindCellInfoPool::getCurrent().setBroken();
+			list.reset();
+			return count;
+		}
 		if(!curInfo && !s_useFixedPathfinding) {
 			s_useFixedPathfinding = true;
 			s_forceCleanCells = true;
@@ -708,6 +873,8 @@ Int PathfindCell::releaseOpenList( PathfindCellList &list )
 		DEBUG_ASSERTCRASH(cur == curInfo->m_cell, ("Bad backpointer in PathfindCellInfo"));
 		curInfo->m_nextOpen = nullptr;
 		curInfo->m_prevOpen = nullptr;
+		if (curInfo->m_open && !curInfo->m_closed)
+			list.m_index.removeMark();
 		curInfo->m_open = FALSE;
 		cur->releaseInfo();
 	}
@@ -728,6 +895,12 @@ Int PathfindCell::releaseClosedList( PathfindCellList &list )
 		// TheSuperHackers @info This is only here to catch a crash point in the retail compatible pathfinding
 		// One crash mode is where a cell has no PathfindCellInfo, resulting in a nullptr access and a crash.
 		// Therefore we signal that we need to clean the maps cells and the PathfindCellInfos
+		if(!curInfo && !PathfindCellInfoPool::getCurrent().isShared()) {
+			// This is only a copy of the map, and it is not going to be used any more.
+			PathfindCellInfoPool::getCurrent().setBroken();
+			list.reset();
+			return count;
+		}
 		if(!curInfo && !s_useFixedPathfinding) {
 			s_useFixedPathfinding = true;
 			s_forceCleanCells = true;
@@ -743,6 +916,8 @@ Int PathfindCell::releaseClosedList( PathfindCellList &list )
 		DEBUG_ASSERTCRASH(cur == curInfo->m_cell, ("Bad backpointer in PathfindCellInfo"));
 		curInfo->m_nextOpen = nullptr;
 		curInfo->m_prevOpen = nullptr;
+		if (curInfo->m_closed && !curInfo->m_open)
+			list.m_index.removeMark();
 		curInfo->m_closed = FALSE;
 		cur->releaseInfo();
 	}
@@ -754,6 +929,13 @@ void PathfindCell::putOnClosedList( PathfindCellList &list )
 {
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
+	// A cell that is on the open list as well would link the two lists.
+	if (m_info->m_open)
+		list.m_index.invalidate();
+	else if (!m_info->m_closed)
+		list.m_index.addMark();
+	m_info->m_searchNumber = list.m_index.getSearchNumber();
+
 	// only put on list if not already on it
 	if (m_info->m_closed == FALSE)
 	{
@@ -787,6 +969,12 @@ void PathfindCell::removeFromClosedList( PathfindCellList &list )
 {
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed==TRUE && m_info->m_open==FALSE, ("Serious error - Invalid flags. jba"));
+	if (m_info->m_searchNumber != list.m_index.getSearchNumber()) {
+		// This cell was left over by an earlier search. Taking it out of its list can change the open list of this search.
+		list.m_index.invalidate();
+	}
+	m_info->m_searchNumber = 0;
+
 	if (m_info->m_nextOpen)
 		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
 
@@ -795,6 +983,8 @@ void PathfindCell::removeFromClosedList( PathfindCellList &list )
 	else
 		list.m_head = getNextOpen();
 
+	if (m_info->m_closed && !m_info->m_open)
+		list.m_index.removeMark();
 	m_info->m_closed = false;
 	m_info->m_nextOpen = nullptr;
 	m_info->m_prevOpen = nullptr;
@@ -979,6 +1169,37 @@ UnsignedInt PathfindCell::costSoFar( PathfindCell *parent )
 	return cost;
 #endif
 
+}
+
+Bool PathfindCell::copyForSearch(const PathfindCell &other)
+{
+	*this = other;
+	m_info = nullptr;
+	if (!other.m_info)
+		return true;
+
+	// Marks that an earlier search has left behind make a difference for all later ones.
+	const PathfindCellInfo &otherInfo = *other.m_info;
+	if (otherInfo.m_open || otherInfo.m_closed)
+		return false;
+
+	m_info = PathfindCellInfo::getACellInfo(this, otherInfo.m_pos);
+	if (!m_info)
+		return false;
+
+	m_info->m_goalUnitID = otherInfo.m_goalUnitID;
+	m_info->m_posUnitID = otherInfo.m_posUnitID;
+	m_info->m_goalAircraftID = otherInfo.m_goalAircraftID;
+	m_info->m_obstacleID = otherInfo.m_obstacleID;
+	m_info->m_obstacleIsFence = otherInfo.m_obstacleIsFence;
+	m_info->m_obstacleIsTransparent = otherInfo.m_obstacleIsTransparent;
+	m_info->m_blockedByAlly = otherInfo.m_blockedByAlly;
+	return true;
+}
+
+Bool PathfindCell::hasSameUnits(const PathfindCell &other) const
+{
+	return m_flags == other.m_flags && getGoalUnit() == other.getGoalUnit() && getPosUnit() == other.getPosUnit();
 }
 
 Bool PathfindCell::typesMatch(const PathfindCell& targetCell, const PathfindCell& sourceCell)

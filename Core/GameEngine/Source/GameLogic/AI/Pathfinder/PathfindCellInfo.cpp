@@ -27,18 +27,18 @@ constexpr const UnsignedInt CELL_INFOS_TO_ALLOCATE = 30000;
 constexpr const UnsignedInt CELL_INFOS_TO_ALLOCATE = 60000;
 #endif
 
-PathfindCellInfo *PathfindCellInfo::s_infoArray = nullptr;
-PathfindCellInfo *PathfindCellInfo::s_firstFree = nullptr;
+static PathfindCellInfoPool s_sharedPool;
+
+#if defined(_MSC_VER) && _MSC_VER < 1300
+static PathfindCellInfoPool *s_currentPool = nullptr;
+#else
+static thread_local PathfindCellInfoPool *s_currentPool = nullptr;
+#endif
 
 #if RETAIL_COMPATIBLE_PATHFINDING
 void PathfindCellInfo::forceCleanPathFindCellInfos()
 {
-	for (Int i = 0; i < CELL_INFOS_TO_ALLOCATE - 1; i++) {
-		s_infoArray[i].m_nextOpen = nullptr;
-		s_infoArray[i].m_prevOpen = nullptr;
-		s_infoArray[i].m_open = FALSE;
-		s_infoArray[i].m_closed = FALSE;
-	}
+	PathfindCellInfoPool::getCurrent().unlinkAll();
 }
 #endif
 
@@ -47,15 +47,7 @@ void PathfindCellInfo::forceCleanPathFindCellInfos()
  */
 void PathfindCellInfo::allocateCellInfos()
 {
-	releaseCellInfos();
-	s_infoArray = MSGNEW("PathfindCellInfo") PathfindCellInfo[CELL_INFOS_TO_ALLOCATE];	// pool[]ify
-	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_pathParent = nullptr;
-	s_infoArray[CELL_INFOS_TO_ALLOCATE-1].m_isFree = true;
-	s_firstFree = s_infoArray;
-	for (Int i=0; i<CELL_INFOS_TO_ALLOCATE-1; i++) {
-		s_infoArray[i].m_pathParent = &s_infoArray[i+1];
-		s_infoArray[i].m_isFree = true;
-	}
+	s_sharedPool.allocate();
 }
 
 /**
@@ -63,19 +55,7 @@ void PathfindCellInfo::allocateCellInfos()
  */
 void PathfindCellInfo::releaseCellInfos()
 {
-	if (s_infoArray==nullptr) {
-		return; // haven't allocated any yet.
-	}
-	Int count=0;
-	while (s_firstFree) {
-		count++;
-		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));
-		s_firstFree = s_firstFree->m_pathParent;
-	}
-	DEBUG_ASSERTCRASH(count==CELL_INFOS_TO_ALLOCATE, ("Error - Allocated cellinfos."));
-	delete[] s_infoArray;
-	s_infoArray = nullptr;
-	s_firstFree = nullptr;
+	s_sharedPool.release();
 }
 
 /**
@@ -83,11 +63,8 @@ void PathfindCellInfo::releaseCellInfos()
  */
 PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord2D &pos)
 {
-	PathfindCellInfo *info = s_firstFree;
-	if (s_firstFree) {
-		DEBUG_ASSERTCRASH(s_firstFree->m_isFree, ("Should be freed."));
-		s_firstFree = s_firstFree->m_pathParent;
-		info->m_isFree = false;  // Just allocated it.
+	PathfindCellInfo *info = PathfindCellInfoPool::getCurrent().take();
+	if (info) {
 		info->m_cell = cell;
 		info->m_pos = pos;
 
@@ -98,6 +75,9 @@ PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord
 		info->m_totalCost = 0;
 		info->m_open = 0;
 		info->m_closed = 0;
+		info->m_searchNumber = 0;
+		info->m_recordNumber = 0;
+		info->m_openCost = 0;
 		info->m_obstacleID = INVALID_ID;
 		info->m_goalUnitID = INVALID_ID;
 		info->m_posUnitID = INVALID_ID;
@@ -117,7 +97,108 @@ void PathfindCellInfo::releaseACellInfo(PathfindCellInfo *theInfo)
 	DEBUG_ASSERTCRASH(!theInfo->m_isFree, ("Shouldn't be free."));
 	//@ todo -fix this assert on usa04.  jba.
 	//DEBUG_ASSERTCRASH(theInfo->m_obstacleID==0, ("Shouldn't be obstacle."));
-	theInfo->m_pathParent = s_firstFree;
-	s_firstFree = theInfo;
-	s_firstFree->m_isFree = true;
+	PathfindCellInfoPool::getCurrent().give(theInfo);
+}
+
+PathfindCellInfoPool::PathfindCellInfoPool()
+	: m_infos(nullptr)
+	, m_firstFree(nullptr)
+	, m_usedCount(0)
+	, m_freeCount(0)
+	, m_isBroken(false)
+{
+}
+
+PathfindCellInfoPool::~PathfindCellInfoPool()
+{
+	delete[] m_infos;
+}
+
+void PathfindCellInfoPool::allocate()
+{
+	release();
+	m_infos = MSGNEW("PathfindCellInfo") PathfindCellInfo[CELL_INFOS_TO_ALLOCATE];	// pool[]ify
+	freeAll();
+}
+
+void PathfindCellInfoPool::release()
+{
+	if (m_infos == nullptr)
+		return; // haven't allocated any yet.
+
+	DEBUG_ASSERTCRASH(m_freeCount == CELL_INFOS_TO_ALLOCATE, ("Error - Allocated cellinfos."));
+	delete[] m_infos;
+	m_infos = nullptr;
+	m_firstFree = nullptr;
+	m_usedCount = 0;
+	m_freeCount = 0;
+}
+
+void PathfindCellInfoPool::freeAll()
+{
+	m_firstFree = nullptr;
+	m_usedCount = 0;
+	m_freeCount = CELL_INFOS_TO_ALLOCATE;
+	m_isBroken = false;
+}
+
+PathfindCellInfo *PathfindCellInfoPool::take()
+{
+	PathfindCellInfo *info = m_firstFree;
+	if (info != nullptr)
+	{
+		DEBUG_ASSERTCRASH(info->m_isFree, ("Should be freed."));
+		m_firstFree = info->m_pathParent;
+	}
+	else if (m_freeCount > 0)
+	{
+		info = &m_infos[m_usedCount++];
+	}
+	else
+	{
+		m_isBroken = true;
+		return nullptr;
+	}
+
+	--m_freeCount;
+	info->m_isFree = false; // Just allocated it.
+	return info;
+}
+
+void PathfindCellInfoPool::give(PathfindCellInfo *info)
+{
+	info->m_pathParent = m_firstFree;
+	info->m_isFree = true;
+	m_firstFree = info;
+	++m_freeCount;
+}
+
+void PathfindCellInfoPool::unlinkAll()
+{
+	// The original loop leaves out the last info of the pool.
+	const Int count = std::min<Int>(m_usedCount, CELL_INFOS_TO_ALLOCATE - 1);
+	for (Int i = 0; i < count; ++i)
+	{
+		m_infos[i].m_nextOpen = nullptr;
+		m_infos[i].m_prevOpen = nullptr;
+		m_infos[i].m_open = FALSE;
+		m_infos[i].m_closed = FALSE;
+	}
+}
+
+PathfindCellInfoPool &PathfindCellInfoPool::getCurrent()
+{
+	return s_currentPool != nullptr ? *s_currentPool : s_sharedPool;
+}
+
+PathfindCellInfoPool *PathfindCellInfoPool::setCurrent(PathfindCellInfoPool *pool)
+{
+	PathfindCellInfoPool *const previous = s_currentPool;
+	s_currentPool = pool;
+	return previous;
+}
+
+Bool PathfindCellInfoPool::isShared() const
+{
+	return this == &s_sharedPool;
 }
