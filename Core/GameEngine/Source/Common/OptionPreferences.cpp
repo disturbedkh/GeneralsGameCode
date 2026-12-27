@@ -241,6 +241,24 @@ Bool OptionPreferences::getDoubleClickAttackMoveEnabled()
 	return FALSE;
 }
 
+Bool OptionPreferences::getDeselectBuilderAfterOrderEnabled() const
+{
+	OptionPreferences::const_iterator it = find("DeselectBuilderAfterOrder");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
+
+Bool OptionPreferences::getSelectNextBuilderAfterOrderEnabled() const
+{
+	OptionPreferences::const_iterator it = find("SelectNextBuilderAfterOrder");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
+
 Int OptionPreferences::getJpegQuality() const
 {
 	OptionPreferences::const_iterator it = find("JpegQuality");

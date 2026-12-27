@@ -145,6 +145,8 @@ public:
 	Bool m_useRightMouseScrollWithAlternateMouse; // TheSuperHackers @feature User option for RMB scroll in Alternate Mouse mode.
 	Bool m_clientRetaliationModeEnabled;
 	Bool m_doubleClickAttackMove;
+	Bool m_deselectBuilderAfterOrder; // TheSuperHackers @feature User option to deselect builders after they were ordered to build.
+	Bool m_selectNextBuilderAfterOrder; // TheSuperHackers @feature User option to select the next idle builder after a build order.
 	Bool m_rightMouseAlwaysScrolls;
 	Int m_jpegQuality; // TheSuperHackers @feature Quality for JPEG screenshots.
 	Bool m_useWaterPlane;
