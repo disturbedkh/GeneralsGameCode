@@ -33,6 +33,7 @@
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"
+#include "Common/Diagnostic/SimulationTrace.h"
 #include "Common/FramePacer.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
@@ -3436,6 +3437,8 @@ void GameLogic::update()
 	// increment world time
 	if (!m_startNewGame)
 	{
+		SimulationTrace::onLogicFrameDone();
+
 		m_frame++;
 		m_hasUpdated = TRUE;
 	}

@@ -29,6 +29,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/RandomValue.h"
+#include "Common/Diagnostic/SimulationTrace.h"
 #include "Common/crc.h"
 #include "Common/Debug.h"
 #include "GameLogic/GameLogic.h"
@@ -103,7 +104,8 @@ void InitRandom()
 	seedRandom(0, theGameLogicSeed);
 	theGameLogicBaseSeed = 0;
 #else
-	const time_t seconds = time( nullptr );
+	// TheSuperHackers @feature disturbedkh 25/12/2026 A traced game has to be repeatable.
+	const time_t seconds = SimulationTrace::isEnabled() ? 0 : time( nullptr );
 
 	seedRandom(seconds, theGameAudioSeed);
 	seedRandom(seconds, theGameClientSeed);
