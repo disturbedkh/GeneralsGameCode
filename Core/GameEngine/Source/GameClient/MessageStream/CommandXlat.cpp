@@ -1865,6 +1865,8 @@ GameMessage::Type CommandTranslator::handleResumeConstructionCommand( Object *ob
 
 			pickAndPlayUnitVoiceResponse( TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_RESUME_CONSTRUCTION );
 
+			TheInGameUI->releaseBuildersAfterOrder( *obj->getPosition() );
+
 		}
 
 	}

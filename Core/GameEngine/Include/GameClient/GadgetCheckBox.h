@@ -78,6 +78,8 @@ extern void GadgetCheckBoxSetText( GameWindow *g, UnicodeString text );
 extern Bool GadgetCheckBoxIsChecked( GameWindow *g );
 extern void GadgetCheckBoxSetChecked( GameWindow *g, Bool isChecked);
 extern void GadgetCheckBoxToggle( GameWindow *g);
+extern GameWindow *GadgetCheckBoxCreateLike( GameWindow *source, const char *name, UnicodeString text, UnicodeString tooltip );
+extern void GadgetCheckBoxFitToText( GameWindow *g );
 
 inline void GadgetCheckBoxSetEnabledImage( GameWindow *g, const Image *image )						{ g->winSetEnabledImage( 0, image ); }
 inline void GadgetCheckBoxSetEnabledColor( GameWindow *g, Color color )								{ g->winSetEnabledColor( 0, color ); }

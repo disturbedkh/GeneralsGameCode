@@ -72,6 +72,8 @@ public:
 	Bool getRightMouseScrollWithAlternateMouseEnabled() const;
 	Bool getRetaliationModeEnabled();
 	Bool getDoubleClickAttackMoveEnabled();
+	Bool getDeselectBuilderAfterOrderEnabled() const;
+	Bool getSelectNextBuilderAfterOrderEnabled() const;
 	Int getJpegQuality() const;
 	Real getScrollFactor();
 	Bool getDrawScrollAnchor();

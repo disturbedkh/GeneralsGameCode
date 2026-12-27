@@ -64,6 +64,33 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
+	// TheSuperHackers @feature Swallow the second click of a double click if the first one has already ordered a builder to
+	// build something and has changed the selection. It would give an order to the next builder otherwise.
+	if (TheInGameUI->isDoubleClickIgnored())
+	{
+		switch (msg->getType())
+		{
+			case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
+			case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN:
+				TheInGameUI->setDoubleClickIgnored(FALSE);
+				break;
+
+			case GameMessage::MSG_MOUSE_LEFT_DOUBLE_CLICK:
+			case GameMessage::MSG_MOUSE_RIGHT_DOUBLE_CLICK:
+				if (TheInGameUI->getPendingPlaceType() == nullptr)
+				{
+					TheInGameUI->setDoubleClickIgnored(FALSE);
+
+					// The button release that belongs to this click would deselect the next builder in alternate mouse mode.
+					if (msg->getType() == GameMessage::MSG_MOUSE_LEFT_DOUBLE_CLICK)
+						TheInGameUI->setPreventLeftClickDeselectionInAlternateMouseModeForOneClick(TRUE);
+
+					return DESTROY_MESSAGE;
+				}
+				break;
+		}
+	}
+
 	switch(msg->getType())
 	{
 
@@ -286,6 +313,8 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 
 					// get out of pending placement mode, this will also clear the arrow anchor status
 					TheInGameUI->placeBuildAvailable( nullptr, nullptr );
+
+					TheInGameUI->releaseBuildersAfterOrder( worldStart );
 
 				}
 				else
