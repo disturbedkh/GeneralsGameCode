@@ -1367,6 +1367,18 @@ void W3DView::stepView()
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+// Converts a factor that moves a value towards its target once per frame at the base frame rate, so that it
+// gets there in the same time at any frame rate.
+//-------------------------------------------------------------------------------------------------
+static Real scaleBlendFactor(Real factor, Real fpsRatio)
+{
+	if (factor <= 0.0f || factor >= 1.0f)
+		return factor;
+
+	return 1.0f - powf(1.0f - factor, fpsRatio);
+}
+
 //DECLARE_PERF_TIMER(W3DView_updateView)
 void W3DView::update()
 {
@@ -1392,6 +1404,7 @@ void W3DView::update()
 	}
 
 	static Real followFactor = -1;
+	const Real fpsRatio = TheFramePacer->getBaseOverUpdateFpsRatio();
 	ObjectID cameraLock = getCameraLock();
 	if (cameraLock == INVALID_ID)
 	{
@@ -1431,7 +1444,7 @@ void W3DView::update()
 			if (followFactor<0) {
 				followFactor = 0.05f;
 			} else {
-				followFactor += 0.05f;
+				followFactor += 0.05f * fpsRatio;
 				if (followFactor>1.0f) followFactor = 1.0f;
 			}
 			if (getCameraLockDrawable() != nullptr)
@@ -1467,7 +1480,7 @@ void W3DView::update()
 
 						Vector3 tranDiff = (camtran - prevCamTran);	//vector old position to new position.
 
-						camtran = prevCamTran + tranDiff * 0.1f;	//slowly move camera to new position.
+						camtran = prevCamTran + tranDiff * scaleBlendFactor(0.1f, fpsRatio);	//slowly move camera to new position.
 
 						Matrix3D camXForm;
 						camXForm.Look_At(camtran,objPos,0);
@@ -1478,6 +1491,11 @@ void W3DView::update()
 			}
 			else
 			{	Coord3D objpos = *cameraLockObj->getPosition();
+				if (Drawable *drawable = cameraLockObj->getDrawable())
+				{
+					// Follow what is seen on the screen. The object itself moves in larger steps.
+					objpos = drawable->getRenderPosition();
+				}
 				Coord3D curpos = getPosition();
 				// don't "snap" directly to the pos, but move there smoothly.
 				Real snapThreshSqr = sqr(TheGlobalData->m_partitionCellSize);
@@ -1501,13 +1519,14 @@ void W3DView::update()
 							Real ratio = 1.0f - snapThreshSqr/curDistSqr;
 
 							// move halfway there.
-							curpos.x += dx*ratio*0.5f;
-							curpos.y += dy*ratio*0.5f;
+							const Real blend = scaleBlendFactor(0.5f, fpsRatio);
+							curpos.x += dx*ratio*blend;
+							curpos.y += dy*ratio*blend;
 						}
 						else
 						{
 							// we're inside our 'play' tolerance.  Move slowly to the obj
-							Real ratio = 0.01f * m_lockDist;
+							Real ratio = scaleBlendFactor(0.01f * m_lockDist, fpsRatio);
 							Real dx = objpos.x-curpos.x;
 							Real dy = objpos.y-curpos.y;
 							curpos.x += dx*ratio;
@@ -1516,8 +1535,9 @@ void W3DView::update()
 					}
 					else
 					{
-						curpos.x += dx*followFactor;
-						curpos.y += dy*followFactor;
+						const Real blend = scaleBlendFactor(followFactor, fpsRatio);
+						curpos.x += dx*blend;
+						curpos.y += dy*blend;
 					}
 				}
 				if (!(TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript()) && !TheGameLogic->isGamePaused()) {
@@ -1544,7 +1564,7 @@ void W3DView::update()
 							normAngle(oldZRot);
 							Real diffRot = idealZRot - oldZRot;
 							normAngle(diffRot);
-							View::setAngle(m_angle + diffRot * 0.1f);
+							View::setAngle(m_angle + diffRot * scaleBlendFactor(0.1f, fpsRatio));
 						}
 					}
 				}

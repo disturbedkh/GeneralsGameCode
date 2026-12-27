@@ -411,6 +411,13 @@ public:
 
 	const Matrix3D *getTransformMatrix() const;	///< return the world transform
 
+	// Objects move once per logic update, but can be drawn more often than that. These give the place in between the
+	// last two logic updates where the Drawable is drawn. They are for rendering only and must not affect the logic.
+	enum { InvalidRenderTransformFrame = 0xFFFFFFF0 };
+	Matrix3D getRenderTransformMatrix();					///< return the world transform to draw with
+	Coord3D getRenderPosition();									///< return the world position to draw at
+	Coord3D getRenderPositionOffset() const;			///< return the way from the actual position to the one this was last drawn at
+
 	void draw();													///< render the drawable to the given view
 	void updateDrawable(Real timeScale);														///< update the drawable
 
@@ -641,6 +648,7 @@ protected:
 		}
 	};
 
+	void updateRenderTransform();
 	Bool calcPhysicsXform(PhysicsXformInfo& info);
 	void calcPhysicsXformThrust(const Locomotor *locomotor, PhysicsXformInfo& info);
 	void calcPhysicsXformHoverOrWings(const Locomotor *locomotor, PhysicsXformInfo& info);
@@ -711,6 +719,10 @@ private:
 	DrawableLocoInfo*	m_locoInfo;	// lazily allocated
 
 	PhysicsXformInfo* m_physicsXform;
+
+	Matrix3D m_prevLogicTransform;			///< transform in the previous logic frame
+	Matrix3D m_logicTransform;					///< transform in the logic frame m_logicTransformFrame
+	UnsignedInt m_logicTransformFrame;	///< last logic frame in which this was drawn
 
 	RefCountPtr<DynamicAudioEventRTS> m_ambientSound;		///< sound module for ambient sound (lazily allocated)
 

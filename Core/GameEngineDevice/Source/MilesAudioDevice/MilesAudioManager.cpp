@@ -48,6 +48,7 @@
 #include "Common/AsciiString.h"
 #include "Common/AudioEventInfo.h"
 #include "Common/FileSystem.h"
+#include "Common/FramePacer.h"
 #include "Common/GameCommon.h"
 #include "Common/GameSounds.h"
 #include "Common/CRCDebug.h"
@@ -2455,7 +2456,8 @@ void MilesAudioManager::processFadingList()
 			continue;
 		}
 
-		++playing->m_framesFaded;
+		if (TheFramePacer->hasBaseFrameElapsed())
+			++playing->m_framesFaded;
 		Real volume = getEffectiveVolume(playing->m_audioEventRTS.Peek());
 		volume *= (1.0f - 1.0f * playing->m_framesFaded / getAudioSettings()->m_fadeAudioFrames);
 

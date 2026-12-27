@@ -35,6 +35,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
+#include "Common/FramePacer.h"
 #include "GameLogic/GameLogic.h"
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/Module/W3DTracerDraw.h"
@@ -133,10 +134,12 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 
 	}
 
+	const Real timeScale = TheFramePacer->getActualLogicTimeScaleOverFpsRatio();
+
 	UnsignedInt expDate = getDrawable()->getExpirationDate();
 	if (expDate != 0)
 	{
-		Real decay = m_opacity / (expDate - TheGameLogic->getFrame());
+		Real decay = m_opacity / (expDate - TheGameLogic->getFrame()) * timeScale;
 		m_opacity -= decay;
 		m_theTracer->Set_Opacity( m_opacity );
 	}
@@ -145,7 +148,7 @@ void W3DTracerDraw::doDrawModule(const Matrix3D* transformMtx)
 	if (m_speedInDistPerFrame != 0.0f)
 	{
 		Matrix3D pos = m_theTracer->Get_Transform();
-		pos.Translate( Vector3( m_speedInDistPerFrame, 0.0f, 0.0 ) );
+		pos.Translate( Vector3( m_speedInDistPerFrame * timeScale, 0.0f, 0.0 ) );
 		m_theTracer->Set_Transform( pos );
 	}
 

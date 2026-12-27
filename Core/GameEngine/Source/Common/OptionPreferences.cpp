@@ -34,6 +34,7 @@
 #include "Common/AudioSettings.h"
 #include "Common/GameAudio.h"
 #include "Common/GameLOD.h"
+#include "Common/FrameRateLimit.h"
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
 
@@ -661,6 +662,22 @@ Bool OptionPreferences::getDynamicLODEnabled()
 		return TRUE;
 	}
 	return FALSE;
+}
+
+Int OptionPreferences::getRenderFpsLimit() const
+{
+	OptionPreferences::const_iterator it = find("RenderFpsLimit");
+	if (it == end() || stricmp(it->second.str(), "auto") == 0)
+		return RenderFpsSetting_Auto;
+
+	if (stricmp(it->second.str(), "unlimited") == 0)
+		return RenderFpsPreset::UncappedFpsValue;
+
+	const Int fps = atoi(it->second.str());
+	if (fps <= 0)
+		return RenderFpsSetting_GameSpeed;
+
+	return std::clamp<Int>(fps, BaseFps, RenderFpsPreset::UncappedFpsValue);
 }
 
 Bool OptionPreferences::getFPSLimitEnabled()

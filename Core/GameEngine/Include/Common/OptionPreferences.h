@@ -115,6 +115,7 @@ public:
 	Bool getUseHeatEffects();
 	Bool getDynamicLODEnabled();
 	Bool getFPSLimitEnabled();
+	Int getRenderFpsLimit() const; ///< A frame rate or a RenderFpsSetting
 	Bool getBuildingOcclusionEnabled();
 	Int getParticleCap();
 

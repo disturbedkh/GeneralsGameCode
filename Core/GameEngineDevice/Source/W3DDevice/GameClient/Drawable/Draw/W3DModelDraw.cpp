@@ -38,6 +38,7 @@
 
 #include "Common/crc.h"
 #include "Common/CRCDebug.h"
+#include "Common/FramePacer.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
 #include "Common/PerfTimer.h"
@@ -1728,6 +1729,14 @@ W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawMod
 	{
 		m_weaponRecoilInfoVec[i].clear();
 	}
+	for (i = 0; i < MAX_TURRETS; ++i)
+	{
+		m_turretRenderAngles[i].prevAngle = 0.0f;
+		m_turretRenderAngles[i].angle = 0.0f;
+		m_turretRenderAngles[i].prevPitch = 0.0f;
+		m_turretRenderAngles[i].pitch = 0.0f;
+	}
+	m_turretRenderFrame = Drawable::InvalidRenderTransformFrame;
 	m_needRecalcBoneParticleSystems = false;
 	m_fullyObscuredByShroud = false;
 
@@ -2410,6 +2419,13 @@ void W3DModelDraw::handleClientTurretPositioning()
 	if (!m_curState || !(m_curState->m_validStuff & ModelConditionInfo::TURRETS_VALID))
 		return;
 
+	// The turrets turn once per logic update, but can be drawn more often than that.
+	const UnsignedInt logicFrame = TheGameLogic->getFrame();
+	const Bool hasNewLogicFrame = m_turretRenderFrame != logicFrame;
+	const Bool hasPrevLogicFrame = m_turretRenderFrame + 1 == logicFrame;
+	const Real logicFramePhase = TheFramePacer->getLogicFramePhase();
+	m_turretRenderFrame = logicFrame;
+
 	for (int tslot = 0; tslot < MAX_TURRETS; ++tslot)
 	{
 		const ModelConditionInfo::TurretInfo& tur = m_curState->m_turrets[tslot];
@@ -2423,6 +2439,21 @@ void W3DModelDraw::handleClientTurretPositioning()
 				const AIUpdateInterface* ai = obj->getAIUpdateInterface();
 				if (ai)
 					ai->getTurretRotAndPitch((WhichTurretType)tslot, &turretAngle, &turretPitch);
+			}
+
+			TurretRenderAngles& renderAngles = m_turretRenderAngles[tslot];
+			if (hasNewLogicFrame)
+			{
+				renderAngles.prevAngle = hasPrevLogicFrame ? renderAngles.angle : turretAngle;
+				renderAngles.prevPitch = hasPrevLogicFrame ? renderAngles.pitch : turretPitch;
+				renderAngles.angle = turretAngle;
+				renderAngles.pitch = turretPitch;
+			}
+
+			if (logicFramePhase < 1.0f)
+			{
+				turretAngle -= stdAngleDiff(renderAngles.angle, renderAngles.prevAngle) * (1.0f - logicFramePhase);
+				turretPitch -= stdAngleDiff(renderAngles.pitch, renderAngles.prevPitch) * (1.0f - logicFramePhase);
 			}
 
 			// do turret, if any
@@ -2484,6 +2515,12 @@ void W3DModelDraw::handleClientTurretPositioning()
 void W3DModelDraw::handleClientRecoil()
 {
 	if (!m_curState || !(m_curState->m_validStuff & ModelConditionInfo::BARRELS_VALID))
+	{
+		return;
+	}
+
+	// The recoil and the muzzle flash are timed in logic frames. The bones keep their state in between.
+	if (!TheGameLogic->hasUpdated())
 	{
 		return;
 	}
@@ -2672,13 +2709,19 @@ Bool W3DModelDraw::updateBonesForClientParticleSystems()
 	const Drawable* drawable = getDrawable();
 	if (drawable != nullptr && m_curState != nullptr && m_renderObject != nullptr )
 	{
+		// The bones are where the drawable is rendered, but particles are emitted relative to its logic position.
+		const Coord3D renderOffset = drawable->getRenderPositionOffset();
+
 		for (std::vector<ParticleSysTrackerType>::const_iterator it = m_particleSystemIDs.begin(); it != m_particleSystemIDs.end(); ++it)
 		{
 			ParticleSystem *sys = TheParticleSystemManager->findParticleSystem((*it).id);
 			Int boneIndex = (*it).boneIndex;
 			if ( (sys != nullptr) && (boneIndex != 0)  )
 			{
-    		const Matrix3D& boneTransform = m_renderObject->Get_Bone_Transform(boneIndex);// just a little worried about state changes
+    		Matrix3D boneTransform = m_renderObject->Get_Bone_Transform(boneIndex);// just a little worried about state changes
+				boneTransform.Adjust_X_Translation(-renderOffset.x);
+				boneTransform.Adjust_Y_Translation(-renderOffset.y);
+				boneTransform.Adjust_Z_Translation(-renderOffset.z);
 
         Vector3 vpos = boneTransform.Get_Translation();
 

@@ -42,6 +42,14 @@ enum FpsValueChange
 };
 
 
+// Special values for the render frame rate that is set by the user.
+enum RenderFpsSetting
+{
+	RenderFpsSetting_Auto = -1, ///< Render at the refresh rate of the monitor.
+	RenderFpsSetting_GameSpeed = 0, ///< Render once per logic update, like the original game does.
+};
+
+
 class RenderFpsPreset
 {
 public:

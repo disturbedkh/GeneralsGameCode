@@ -394,6 +394,9 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 
 	m_locoInfo = nullptr;
 	m_physicsXform = nullptr;
+	m_prevLogicTransform.Make_Identity();
+	m_logicTransform.Make_Identity();
+	m_logicTransformFrame = InvalidRenderTransformFrame;
 
 	// sanity
 	if( TheGameClient == nullptr || thingTemplate == nullptr )
@@ -1354,6 +1357,85 @@ void Drawable::flashAsSelected( const RGBColor *color ) ///< drawable takes care
 
 		}
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void Drawable::updateRenderTransform()
+{
+	const Matrix3D &transform = *getTransformMatrix();
+	const UnsignedInt logicFrame = TheGameLogic->getFrame();
+
+	if (m_logicTransformFrame != logicFrame)
+	{
+		// There is no way to follow if this was not drawn in the previous logic frame.
+		const Bool hasPrevLogicFrame = m_logicTransformFrame + 1 == logicFrame;
+		m_prevLogicTransform = hasPrevLogicFrame ? m_logicTransform : transform;
+		m_logicTransform = transform;
+		m_logicTransformFrame = logicFrame;
+
+		// Something that moves this far in a single logic frame was put there and did not travel.
+		const Real maxDistance = 100.0f;
+		const Real distanceSqr =
+			sqr(m_logicTransform.Get_X_Translation() - m_prevLogicTransform.Get_X_Translation()) +
+			sqr(m_logicTransform.Get_Y_Translation() - m_prevLogicTransform.Get_Y_Translation()) +
+			sqr(m_logicTransform.Get_Z_Translation() - m_prevLogicTransform.Get_Z_Translation());
+		if (distanceSqr > sqr(maxDistance))
+		{
+			m_prevLogicTransform = transform;
+		}
+	}
+	else if (m_logicTransform != transform)
+	{
+		// Was moved outside of the logic update.
+		m_prevLogicTransform = transform;
+		m_logicTransform = transform;
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Matrix3D Drawable::getRenderTransformMatrix()
+{
+	// Drawables without an object are moved by the client, which can be on every render update already.
+	if (getObject() == nullptr)
+		return *getTransformMatrix();
+
+	updateRenderTransform();
+
+	const Real phase = TheFramePacer->getLogicFramePhase();
+	if (phase >= 1.0f || m_prevLogicTransform == m_logicTransform)
+		return m_logicTransform;
+
+	Matrix3D transform;
+	Matrix3D::Lerp(m_prevLogicTransform, m_logicTransform, phase, transform);
+	return transform;
+}
+
+//-------------------------------------------------------------------------------------------------
+Coord3D Drawable::getRenderPosition()
+{
+	if (getObject() != nullptr)
+		updateRenderTransform();
+
+	Coord3D pos = *getPosition();
+	pos.add(getRenderPositionOffset());
+	return pos;
+}
+
+//-------------------------------------------------------------------------------------------------
+Coord3D Drawable::getRenderPositionOffset() const
+{
+	Coord3D offset;
+	offset.zero();
+
+	if (getObject() != nullptr && m_logicTransformFrame == TheGameLogic->getFrame())
+	{
+		const Real remaining = 1.0f - TheFramePacer->getLogicFramePhase();
+		offset.x = (m_prevLogicTransform.Get_X_Translation() - m_logicTransform.Get_X_Translation()) * remaining;
+		offset.y = (m_prevLogicTransform.Get_Y_Translation() - m_logicTransform.Get_Y_Translation()) * remaining;
+		offset.z = (m_prevLogicTransform.Get_Z_Translation() - m_logicTransform.Get_Z_Translation()) * remaining;
+	}
+
+	return offset;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2620,7 +2702,7 @@ void Drawable::draw()
 #endif
 
 	// call the database defined draw action method
-	Matrix3D transformMtx = *getTransformMatrix();
+	Matrix3D transformMtx = getRenderTransformMatrix();
 	if (!isInstanceIdentity())
 	{
 #ifdef ALLOW_TEMPORARIES
@@ -2658,6 +2740,7 @@ static Bool computeHealthRegion( const Drawable *draw, IRegion2D& region )
 
 	Coord3D p;
 	obj->getHealthBoxPosition(p);
+	p.add(draw->getRenderPositionOffset());
 	ICoord2D screenCenter;
 	if( !TheTacticalView->worldToScreen( &p, &screenCenter ) )
 		return FALSE;
@@ -2875,6 +2958,7 @@ void Drawable::drawAmmo( const IRegion2D *healthBarRegion )
 
 	ICoord2D screenCenter;
 	Coord3D pos = *obj->getPosition();
+	pos.add(getRenderPositionOffset());
 	pos.x += TheGlobalData->m_ammoPipWorldOffset.x;
 	pos.y += TheGlobalData->m_ammoPipWorldOffset.y;
 	pos.z += TheGlobalData->m_ammoPipWorldOffset.z + obj->getGeometryInfo().getMaxHeightAbovePosition();
@@ -2942,6 +3026,7 @@ void Drawable::drawContained( const IRegion2D *healthBarRegion )
 
 	ICoord2D screenCenter;
 	Coord3D pos = *obj->getPosition();
+	pos.add(getRenderPositionOffset());
 	pos.x += TheGlobalData->m_containerPipWorldOffset.x;
 	pos.y += TheGlobalData->m_containerPipWorldOffset.y;
 	pos.z += TheGlobalData->m_containerPipWorldOffset.z + obj->getGeometryInfo().getMaxHeightAbovePosition();
@@ -3126,6 +3211,7 @@ void Drawable::drawUIText()
 		Coord3D p;
 		ICoord2D screenCenter;
 		obj->getHealthBoxPosition(p);
+		p.add(getRenderPositionOffset());
 		if( ! TheTacticalView->worldToScreen( &p, &screenCenter ) )
 			return;
 
@@ -3659,6 +3745,7 @@ void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 	ICoord2D screen;
 	Coord3D pos;
 	getDrawableGeometryInfo().getCenterPosition(*getPosition(), pos);
+	pos.add(getRenderPositionOffset());
 
 	// convert drawable center position to screen coords
 	TheTacticalView->worldToScreen( &pos, &screen );
@@ -3686,6 +3773,7 @@ void Drawable::drawCaption( const IRegion2D *healthBarRegion )
 	ICoord2D screen;
 	Coord3D pos;
 	getDrawableGeometryInfo().getCenterPosition(*getPosition(), pos);
+	pos.add(getRenderPositionOffset());
 
 	// convert drawable center position to screen coords
 	TheTacticalView->worldToScreen( &pos, &screen );
@@ -3748,6 +3836,7 @@ void Drawable::drawVeterancy( const IRegion2D *healthBarRegion )
 	Coord3D p;
 	ICoord2D screenCenter;
 	obj->getHealthBoxPosition(p);
+	p.add(getRenderPositionOffset());
 	if( !TheTacticalView->worldToScreen( &p, &screenCenter ) )
 		return;
 

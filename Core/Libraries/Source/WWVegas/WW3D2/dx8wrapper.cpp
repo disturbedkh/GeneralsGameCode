@@ -1215,6 +1215,26 @@ int DX8Wrapper::Get_Swap_Interval()
 	return _PresentParameters.FullScreen_PresentationInterval;
 }
 
+int DX8Wrapper::Get_Display_Refresh_Rate()
+{
+	MONITORINFOEXA monitor;
+	::ZeroMemory(&monitor, sizeof(monitor));
+	monitor.cbSize = sizeof(monitor);
+
+	DEVMODEA mode;
+	::ZeroMemory(&mode, sizeof(mode));
+	mode.dmSize = sizeof(mode);
+
+	if (!GetMonitorInfoA(MonitorFromWindow(_Hwnd, MONITOR_DEFAULTTOPRIMARY), &monitor))
+		return 0;
+
+	if (!EnumDisplaySettingsA(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode))
+		return 0;
+
+	// 0 and 1 stand for the default rate of the hardware.
+	return mode.dmDisplayFrequency > 1 ? (int)mode.dmDisplayFrequency : 0;
+}
+
 bool DX8Wrapper::Has_Stencil()
 {
 	bool has_stencil = (_PresentParameters.AutoDepthStencilFormat == D3DFMT_D24S8 ||
