@@ -49,6 +49,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Damage.h"
+#include "GameLogic/ReadOnlySimulation.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/ActiveBody.h"
@@ -271,11 +272,27 @@ void ActiveBody::validateArmorAndDamageFX() const
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Armor ActiveBody::getValidArmor() const
+{
+	if (!ReadOnlySimulation::isActive())
+	{
+		validateArmorAndDamageFX();
+		return m_curArmor;
+	}
+
+	const ArmorTemplateSet* set = getObject()->getTemplate()->findArmorTemplateSet(m_curArmorSetFlags);
+	if (set == nullptr || set == m_curArmorSet)
+		return m_curArmor;
+	return set->getArmorTemplate() ? TheArmorStore->makeArmor(set->getArmorTemplate()) : Armor();
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 Real ActiveBody::estimateDamage( DamageInfoInput& damageInfo ) const
 {
-	validateArmorAndDamageFX();
+	const Armor armor = getValidArmor();
 
-	Real amount = m_curArmor.adjustDamage(damageInfo.m_damageType, damageInfo.m_amount);
+	Real amount = armor.adjustDamage(damageInfo.m_damageType, damageInfo.m_amount);
 
 	return amount;
 }

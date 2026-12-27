@@ -33,6 +33,7 @@
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"
+#include "Common/Diagnostic/SearchCheck.h"
 #include "Common/FramePacer.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
@@ -3952,6 +3953,8 @@ void GameLogic::update()
 	// increment world time
 	if (!m_startNewGame)
 	{
+		SearchCheck::onLogicFrameDone();
+
 		m_frame++;
 		m_hasUpdated = TRUE;
 	}

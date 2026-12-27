@@ -12,6 +12,7 @@ set(COREI_GOOGLETEST_SRC
     Libraries/WWVegas/WW3D2/TextureAtlasTest.cpp
     Libraries/WWVegas/WW3D2/hlod_test.cpp
     Libraries/WWVegas/WW3D2/soundrobj_test.cpp
+    Libraries/WWVegas/WWLib/jobsystem_test.cpp
     Libraries/WWVegas/WWMath/WWMathCalls.h
     Libraries/WWVegas/WWMath/WWMathDumps.h
     Libraries/WWVegas/WWMath/WWMathKeys.h

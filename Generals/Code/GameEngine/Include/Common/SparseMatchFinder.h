@@ -32,6 +32,7 @@
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "Common/BitFlags.h"
 #include "Common/STLTypedefs.h"
+#include "GameLogic/ReadOnlySimulation.h"
 
 #if defined(RTS_DEBUG)
 	#define SPARSEMATCH_DEBUG
@@ -232,7 +233,7 @@ public:
 		const MATCHABLE* info = findBestInfoSlow(v, bits);
 
 		DEBUG_ASSERTCRASH(info != nullptr, ("no suitable match for criteria was found!"));
-		if (info != nullptr) {
+		if (info != nullptr && !ReadOnlySimulation::isActive()) {
 			m_bestMatches[bits] = info;
 		}
 

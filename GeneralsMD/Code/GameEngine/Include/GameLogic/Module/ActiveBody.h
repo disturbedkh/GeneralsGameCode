@@ -128,6 +128,7 @@ public:
 protected:
 
 	void validateArmorAndDamageFX() const;
+	Armor getValidArmor() const;	///< does not store it in a ReadOnlySimulation
 	void doDamageFX( const DamageInfo *damageInfo );
 
 	void createParticleSystems( const AsciiString &boneBaseName,
