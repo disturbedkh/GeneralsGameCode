@@ -41,6 +41,10 @@ public:
 	void update(); ///< Signal that the app/render update is done and wait for the fps limit if applicable.
 	void reset(); ///< Move the frame timing anchor to now and predict the next update time from the target frame rate. Call after a long blocking operation so its duration does not leak into the next frame delta.
 
+	void setGameSpeedFps( Int fps ); ///< Set how many logic updates per second the game runs at. The render update follows the user setting and does not change the game speed.
+	Int  getGameSpeedFps() const; ///< Get the last value that was set for the game speed.
+	void refreshRenderFpsLimit(); ///< Apply the render fps setting of the user again. Call after the display mode has changed.
+
 	void setFramesPerSecondLimit( Int fps ); ///< Set the update fps limit.
 	Int  getFramesPerSecondLimit() const; ///< Get the update fps limit.
 	void enableFramesPerSecondLimit( Bool enable ); ///< Enable or disable the update fps limit.
@@ -51,6 +55,7 @@ public:
 	Real getUpdateTime() const; ///< Get the last update delta time in seconds.
 	Real getUpdateFps() const; ///< Get the last update fps.
 	Real getBaseOverUpdateFpsRatio(Real minUpdateFps = 5.0f); ///< Get the last engine base over update fps ratio. Used to scale user inputs to a frame rate independent speed.
+	Bool hasBaseFrameElapsed() const; ///< Returns true for at most BaseFps updates per second. Used to step counters that were made to count one per render update at the original frame rate.
 
 	void setTimeFrozen(Bool frozen); ///< Set time frozen. Allows scripted camera movement.
 	void setGameHalted(Bool halted); ///< Set game halted. Does not allow scripted camera movement.
@@ -72,14 +77,21 @@ public:
 
 protected:
 
+	Int getUserRenderFpsLimit() const; ///< Get the render fps that the user has asked for, or 0 to render once per logic update.
+	Bool isScriptedFastTime() const; ///< Returns whether a script lets the game run as fast as possible.
+
 	FrameRateLimit m_frameRateLimit;
 
+	Int m_gameSpeedFPS; ///< Logic updates per second that were asked for by the game setup or by a script
 	Int m_maxFPS; ///< Maximum frames per second for rendering
 	Int m_logicTimeScaleFPS; ///< Maximum frames per second for logic time scale
 
 	Real m_updateTime; ///< Last update delta time in seconds
 	Real m_logicFramePhase; ///< How far the current render step reaches into the current logic frame, ranging 0 to 1.
+	Real m_logicFrameTime; ///< Like the logic frame phase, but not capped, so that it knows how late the next logic frame came.
+	Real m_baseFrameTime; ///< Time since the last base frame, in base frames
 
+	Bool m_baseFrameElapsed;
 	Bool m_enableFpsLimit;
 	Bool m_enableLogicTimeScale;
 	Bool m_isTimeFrozen;

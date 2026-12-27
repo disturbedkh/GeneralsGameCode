@@ -19,6 +19,7 @@
 
 #include "Common/FramePacer.h"
 
+#include "GameClient/Display.h"
 #include "GameClient/View.h"
 
 #include "GameLogic/GameLogic.h"
@@ -37,10 +38,14 @@ FramePacer::FramePacer()
 	// Set the time slice size to 1 ms.
 	timeBeginPeriod(1);
 
+	m_gameSpeedFPS = BaseFps;
 	m_maxFPS = BaseFps;
 	m_logicTimeScaleFPS = LOGICFRAMES_PER_SECOND;
 	m_updateTime = 1.0f / (Real)BaseFps; // initialized to something to avoid division by zero on first use
 	m_logicFramePhase = 1.0f;
+	m_logicFrameTime = 1.0f;
+	m_baseFrameTime = 0.0f;
+	m_baseFrameElapsed = TRUE;
 	m_enableFpsLimit = FALSE;
 	m_enableLogicTimeScale = FALSE;
 	m_isTimeFrozen = FALSE;
@@ -59,6 +64,15 @@ void FramePacer::update()
 	const UnsignedInt maxFps = getActualFramesPerSecondLimit();
 	m_updateTime = m_frameRateLimit.wait(maxFps);
 
+	// The tolerance makes sure that every update is a base frame when updating at the base frame rate.
+	const Real tolerance = 0.01f;
+	m_baseFrameTime += std::min(getBaseOverUpdateFpsRatio(), 1.0f);
+	m_baseFrameElapsed = m_baseFrameTime >= 1.0f - tolerance;
+	if (m_baseFrameElapsed)
+	{
+		m_baseFrameTime = std::max(m_baseFrameTime - 1.0f, 0.0f);
+	}
+
 	if (TheGameLogic != nullptr)
 	{
 		// Set or advance the logic frame phase by the render step that the next update will draw.
@@ -68,12 +82,14 @@ void FramePacer::update()
 
 		if (TheGameLogic->hasUpdated())
 		{
-			m_logicFramePhase = timeScale;
+			// The logic update is late by a part of a render step when the render rate is not a multiple of the logic
+			// rate. That part belongs to the new logic frame. Anything longer than a render step is a stall instead.
+			const Real lateTime = m_logicFrameTime - 1.0f;
+			m_logicFrameTime = (lateTime > 0.0f && lateTime < timeScale) ? lateTime : 0.0f;
 		}
-		else
-		{
-			m_logicFramePhase = std::min(m_logicFramePhase + timeScale, 1.0f);
-		}
+
+		m_logicFrameTime += timeScale;
+		m_logicFramePhase = std::min(m_logicFrameTime, 1.0f);
 	}
 }
 
@@ -82,6 +98,51 @@ void FramePacer::reset()
 	m_frameRateLimit.reset();
 	m_updateTime = 1.0f / (Real)getActualFramesPerSecondLimit();
 	m_logicFramePhase = 1.0f;
+	m_logicFrameTime = 1.0f;
+	m_baseFrameTime = 0.0f;
+	m_baseFrameElapsed = TRUE;
+}
+
+void FramePacer::setGameSpeedFps( Int fps )
+{
+	m_gameSpeedFPS = std::max(fps, 1);
+
+	const Int renderFps = getUserRenderFpsLimit();
+
+	if (renderFps <= 0)
+	{
+		// The logic update is bound to the render update as per the original game behavior.
+		enableLogicTimeScale(FALSE);
+		setFramesPerSecondLimit(m_gameSpeedFPS);
+	}
+	else
+	{
+		// A game speed above the render limit is how the game setup asks for an uncapped game. The logic update
+		// is then bound to the render update as well.
+		setFramesPerSecondLimit(std::max(renderFps, m_gameSpeedFPS));
+		setLogicTimeScaleFps(m_gameSpeedFPS);
+		enableLogicTimeScale(m_gameSpeedFPS <= renderFps);
+	}
+}
+
+Int FramePacer::getGameSpeedFps() const
+{
+	return m_gameSpeedFPS;
+}
+
+void FramePacer::refreshRenderFpsLimit()
+{
+	setGameSpeedFps(m_gameSpeedFPS);
+}
+
+Int FramePacer::getUserRenderFpsLimit() const
+{
+	if (TheGlobalData->m_renderFpsLimit != RenderFpsSetting_Auto)
+		return TheGlobalData->m_renderFpsLimit;
+
+	const Int refreshRate = TheDisplay != nullptr ? TheDisplay->getRefreshRate() : 0;
+	const Int unknownRefreshRate = 60;
+	return refreshRate > 0 ? std::max<Int>(refreshRate, BaseFps) : unknownRefreshRate;
 }
 
 void FramePacer::setFramesPerSecondLimit( Int fps )
@@ -109,10 +170,7 @@ Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
 {
 	Bool allowFpsLimit = true;
 
-	if (TheTacticalView != nullptr)
-	{
-		allowFpsLimit &= TheTacticalView->getTimeMultiplier()<=1 && !TheScriptEngine->isTimeFast();
-	}
+	allowFpsLimit &= !isScriptedFastTime();
 
 	if (TheGameLogic != nullptr)
 	{
@@ -127,6 +185,11 @@ Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
 	allowFpsLimit &= isFramesPerSecondLimitEnabled();
 
 	return allowFpsLimit;
+}
+
+Bool FramePacer::isScriptedFastTime() const
+{
+	return TheTacticalView != nullptr && (TheTacticalView->getTimeMultiplier() > 1 || TheScriptEngine->isTimeFast());
 }
 
 Int FramePacer::getActualFramesPerSecondLimit() const
@@ -149,6 +212,11 @@ Real FramePacer::getBaseOverUpdateFpsRatio(Real minUpdateFps)
 	// Update fps is floored to default 5 fps, 200 ms.
 	// Useful to prevent insane ratios on frame spikes/stalls.
 	return (Real)BaseFps / std::max(getUpdateFps(), minUpdateFps);
+}
+
+Bool FramePacer::hasBaseFrameElapsed() const
+{
+	return m_baseFrameElapsed;
 }
 
 void FramePacer::setTimeFrozen(Bool frozen)
@@ -217,7 +285,7 @@ Int FramePacer::getActualLogicTimeScaleFps(LogicTimeQueryFlags flags) const
 		return TheNetwork->getFrameRate();
 	}
 
-	if (isLogicTimeScaleEnabled())
+	if (isLogicTimeScaleEnabled() && !isLogicFastForwarding() && !isScriptedFastTime())
 	{
 		return getLogicTimeScaleFps();
 	}

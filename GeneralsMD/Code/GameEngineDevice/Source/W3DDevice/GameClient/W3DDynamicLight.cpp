@@ -27,6 +27,7 @@
 // Author: John Ahlquist, April 2001
 #include <stdlib.h>
 
+#include "GameLogic/GameLogic.h"
 #include "W3DDevice/GameClient/W3DDynamicLight.h"
 
 W3DDynamicLight::W3DDynamicLight():
@@ -45,6 +46,10 @@ W3DDynamicLight::~W3DDynamicLight()
 void W3DDynamicLight::On_Frame_Update()
 {
 	if (!m_enabled) {
+		return;
+	}
+	// The light fades in logic frames.
+	if (!TheGameLogic->hasUpdated()) {
 		return;
 	}
 	Real factor = 1.0f;

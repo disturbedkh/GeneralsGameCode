@@ -34,6 +34,7 @@
 #include "Common/AudioSettings.h"
 #include "Common/GameAudio.h"
 #include "Common/GameLOD.h"
+#include "Common/FrameRateLimit.h"
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
 
@@ -44,6 +45,7 @@
 
 #include "GameLogic/ScriptEngine.h"
 
+#include "GameNetwork/GameInfo.h"
 #include "GameNetwork/IPEnumeration.h"
 #include <Utility/algorithm_adapter.h>
 
@@ -239,6 +241,24 @@ Bool OptionPreferences::getDoubleClickAttackMoveEnabled()
 		return TRUE;
 
 	return FALSE;
+}
+
+Bool OptionPreferences::getDeselectBuilderAfterOrderEnabled() const
+{
+	OptionPreferences::const_iterator it = find("DeselectBuilderAfterOrder");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
+}
+
+Bool OptionPreferences::getSelectNextBuilderAfterOrderEnabled() const
+{
+	OptionPreferences::const_iterator it = find("SelectNextBuilderAfterOrder");
+	if (it == end())
+		return TRUE;
+
+	return stricmp(it->second.str(), "yes") == 0;
 }
 
 Int OptionPreferences::getJpegQuality() const
@@ -663,6 +683,22 @@ Bool OptionPreferences::getDynamicLODEnabled()
 	return FALSE;
 }
 
+Int OptionPreferences::getRenderFpsLimit() const
+{
+	OptionPreferences::const_iterator it = find("RenderFpsLimit");
+	if (it == end() || stricmp(it->second.str(), "auto") == 0)
+		return RenderFpsSetting_Auto;
+
+	if (stricmp(it->second.str(), "unlimited") == 0)
+		return RenderFpsPreset::UncappedFpsValue;
+
+	const Int fps = atoi(it->second.str());
+	if (fps <= 0)
+		return RenderFpsSetting_GameSpeed;
+
+	return std::clamp<Int>(fps, BaseFps, RenderFpsPreset::UncappedFpsValue);
+}
+
 Bool OptionPreferences::getFPSLimitEnabled()
 {
 	OptionPreferences::const_iterator it = find("FPSLimit");
@@ -908,4 +944,25 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 
 	Real speed = (Real) atof(it->second.str());
 	return std::clamp(speed, 1.0f, 1000.0f);
+}
+
+Int OptionPreferences::getCameraZoomOutLimit() const
+{
+	OptionPreferences::const_iterator it = find("CameraZoomOutLimit");
+	if (it == end())
+		return 200;
+
+	// 100 is the regular limit of the game.
+	const Int percent = atoi(it->second.str());
+	return std::clamp(percent, 100, 400);
+}
+
+Int OptionPreferences::getProductionQueueLimit() const
+{
+	OptionPreferences::const_iterator it = find("ProductionQueueLimit");
+	if (it == end())
+		return 30;
+
+	const Int limit = atoi(it->second.str());
+	return std::clamp<Int>(limit, GameInfo::DefaultProductionQueueLimit, GameInfo::MaxProductionQueueLimit);
 }

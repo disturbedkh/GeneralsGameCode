@@ -72,6 +72,8 @@ public:
 	Bool getRightMouseScrollWithAlternateMouseEnabled() const;
 	Bool getRetaliationModeEnabled();
 	Bool getDoubleClickAttackMoveEnabled();
+	Bool getDeselectBuilderAfterOrderEnabled() const;
+	Bool getSelectNextBuilderAfterOrderEnabled() const;
 	Int getJpegQuality() const;
 	Real getScrollFactor();
 	Bool getDrawScrollAnchor();
@@ -115,6 +117,7 @@ public:
 	Bool getUseHeatEffects();
 	Bool getDynamicLODEnabled();
 	Bool getFPSLimitEnabled();
+	Int getRenderFpsLimit() const; ///< A frame rate or a RenderFpsSetting
 	Bool getBuildingOcclusionEnabled();
 	Int getParticleCap();
 
@@ -132,4 +135,7 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
+
+	Int getCameraZoomOutLimit() const; ///< In percent of the default camera height
+	Int getProductionQueueLimit() const;
 };

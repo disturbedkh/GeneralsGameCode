@@ -118,6 +118,7 @@ public:
 	Bool m_useFpsLimit;
 	Bool m_dumpAssetUsage;
 	Int m_framesPerSecondLimit;
+	Int m_renderFpsLimit;							///< Render frame rate set by the user, or a RenderFpsSetting
 	Int	m_chipSetType;	///<See W3DShaderManager::ChipsetType for options
 
 	// TheSuperHackers @feature helmutbuhler 11/04/2025
@@ -146,6 +147,8 @@ public:
 	Bool m_useRightMouseScrollWithAlternateMouse; // TheSuperHackers @feature User option for RMB scroll in Alternate Mouse mode.
 	Bool m_clientRetaliationModeEnabled;
 	Bool m_doubleClickAttackMove;
+	Bool m_deselectBuilderAfterOrder; // TheSuperHackers @feature User option to deselect builders after they were ordered to build.
+	Bool m_selectNextBuilderAfterOrder; // TheSuperHackers @feature User option to select the next idle builder after a build order.
 	Bool m_rightMouseAlwaysScrolls;
 	Int m_jpegQuality; // TheSuperHackers @feature Quality for JPEG screenshots.
 	Bool m_useWaterPlane;
@@ -195,6 +198,7 @@ public:
 #endif
 	Real m_maxCameraHeight;
 	Real m_minCameraHeight;
+	Real m_cameraZoomOutLimit;			///< How far the user can zoom out, as a multiple of the default camera height
 	Real m_terrainHeightAtEdgeOfMap;
 	Real m_unitDamagedThresh;
 	Real m_unitReallyDamagedThresh;
@@ -358,6 +362,7 @@ public:
 	AsciiString m_loadReplayGame;			///< If this is specified, play a replay file from the command-line
 
 	std::vector<AsciiString> m_simulateReplays; ///< If not empty, simulate this list of replays and exit.
+	Int m_jobThreads; ///< Number of threads that share the work of the game, or 0 for one per physical processor core
 	Int m_simulateReplayJobs; ///< Maximum number of processes to use for simulation, or SIMULATE_REPLAYS_SEQUENTIAL for sequential simulation
 
 	Int m_maxParticleCount;						///< maximum number of particles that can exist
@@ -432,6 +437,8 @@ public:
 
 	// TheSuperHackers @feature bobtista 28/06/2026 user-configurable speed multiplier for game window transitions
 	Real m_gameWindowTransitionSpeedMultiplier;
+
+	Int m_productionQueueLimit;			///< The number of entries that players can queue in a production building. Does not apply to network games.
 
 	Real m_shakeSubtleIntensity;			///< Intensity for shaking a camera with SHAKE_SUBTLE
 	Real m_shakeNormalIntensity;			///< Intensity for shaking a camera with SHAKE_NORMAL

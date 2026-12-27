@@ -334,6 +334,11 @@ int Renderer::Get_Swap_Interval()
     return DX8Wrapper::Get_Swap_Interval();
 }
 
+int Renderer::Get_Display_Refresh_Rate()
+{
+    return DX8Wrapper::Get_Display_Refresh_Rate();
+}
+
 bool Renderer::Has_Stencil()
 {
     return DX8Wrapper::Has_Stencil();

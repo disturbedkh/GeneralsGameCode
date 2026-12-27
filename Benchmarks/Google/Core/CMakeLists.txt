@@ -4,6 +4,7 @@ set(COREI_GOOGLEBENCHMARK_SRC
     GameEngine/Common/AsciiStringBenchmark.cpp
     GameEngine/Common/INIBenchmark.cpp
     Libraries/Compression/CompressionManagerBenchmark.cpp
+    Libraries/WWVegas/WWLib/jobsystem_benchmark.cpp
     Libraries/WWVegas/WWMath/WWMathBenchmark.cpp
 )
 

@@ -29,7 +29,11 @@ set(GAMEENGINE_SRC
     Include/Common/DamageFX.h
 #    Include/Common/DataChunk.h
     Include/Common/Debug.h
+    Include/Common/Diagnostic/DiagnosticLog.h
+    Include/Common/Diagnostic/SearchCheck.h
     Include/Common/Diagnostic/SimulationMathCrc.h
+    Include/Common/Diagnostic/SimulationTrace.h
+    Include/Common/Diagnostic/WriteDetector.h
     Include/Common/Dict.h
 #    Include/Common/Directory.h
 #    Include/Common/DisabledTypes.h
@@ -489,11 +493,16 @@ set(GAMEENGINE_SRC
 #    Include/GameLogic/ObjectScriptStatusBits.h
 #    Include/GameLogic/ObjectTypes.h
      Include/GameLogic/Pathfinder/Path.h
-     Include/GameLogic/Pathfinder/PathfindCell.h
+     Include/GameLogic/Pathfinder/PathfindBackground.h
+    Include/GameLogic/Pathfinder/PathfindCell.h
      Include/GameLogic/Pathfinder/PathfindCellInfo.h
      Include/GameLogic/Pathfinder/PathfindCellList.h
      Include/GameLogic/Pathfinder/PathfindConstants.h
+     Include/GameLogic/Pathfinder/PathfindCostIndex.h
      Include/GameLogic/Pathfinder/PathfindLayer.h
+     Include/GameLogic/Pathfinder/PathfindMapChanges.h
+    Include/GameLogic/Pathfinder/PathfindMovementMemo.h
+    Include/GameLogic/Pathfinder/PathfindSearch.h
      Include/GameLogic/Pathfinder/PathfindZoneManager.h
      Include/GameLogic/Pathfinder/PathNode.h
      Include/GameLogic/Pathfinder/ZoneBlock.h
@@ -501,6 +510,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/PolygonTrigger.h
 #    Include/GameLogic/Powers.h
     Include/GameLogic/RankInfo.h
+    Include/GameLogic/ReadOnlySimulation.h
 #    Include/GameLogic/ScriptActions.h
 #    Include/GameLogic/ScriptConditions.h
 #    Include/GameLogic/ScriptEngine.h
@@ -584,7 +594,11 @@ set(GAMEENGINE_SRC
     Source/Common/crc.cpp
     Source/Common/CRCDebug.cpp
     Source/Common/DamageFX.cpp
+    Source/Common/Diagnostic/DiagnosticLog.cpp
+    Source/Common/Diagnostic/SearchCheck.cpp
     Source/Common/Diagnostic/SimulationMathCrc.cpp
+    Source/Common/Diagnostic/SimulationTrace.cpp
+    Source/Common/Diagnostic/WriteDetector.cpp
     Source/Common/Dict.cpp
     Source/Common/DiscreteCircle.cpp
     Source/Common/FramePacer.cpp
@@ -867,11 +881,16 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/AI/AIStates.cpp
 #    Source/GameLogic/AI/AITNGuard.cpp
     Source/GameLogic/AI/Pathfinder/Path.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindBackground.cpp
     Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
     Source/GameLogic/AI/Pathfinder/PathfindCellInfo.cpp
     Source/GameLogic/AI/Pathfinder/PathfindCellList.cpp
     Source/GameLogic/AI/Pathfinder/PathfindConstants.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindCostIndex.cpp
     Source/GameLogic/AI/Pathfinder/PathfindLayer.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindMapChanges.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindMovementMemo.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindSearch.cpp
     Source/GameLogic/AI/Pathfinder/PathfindZoneManager.cpp
     Source/GameLogic/AI/Pathfinder/PathNode.cpp
     Source/GameLogic/AI/Pathfinder/ZoneBlock.cpp
@@ -1124,6 +1143,7 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/System/GameLogic.cpp
     Source/GameLogic/System/GameLogicDispatch.cpp
     Source/GameLogic/System/RankInfo.cpp
+    Source/GameLogic/System/ReadOnlySimulation.cpp
     Source/GameNetwork/Connection.cpp
     Source/GameNetwork/ConnectionManager.cpp
     Source/GameNetwork/DisconnectManager.cpp

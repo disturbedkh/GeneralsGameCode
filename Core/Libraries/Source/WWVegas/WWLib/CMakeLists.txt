@@ -39,6 +39,8 @@ set(WWLIB_SRC
     INI.h
     inisup.h
     iostruct.h
+    jobsystem.cpp
+    jobsystem.h
     jshell.cpp
     LISTNODE.h
     mempool.h

@@ -6,12 +6,14 @@ set(COREI_GOOGLETEST_SRC
     GameEngine/Common/FileSystemTestFixture.h
     GameEngine/Common/INITest.cpp
     GameEngine/GameClient/DisplayStringDummyTest.cpp
+    GameEngine/GameLogic/PathfindCostIndexTest.cpp
     GameEngine/GameLogic/PathfindTieBreakingTest.cpp
     GameEngineDevice/StdDevice/Common/StdLocalFileSystemTest.cpp
     Libraries/Compression/CompressionManagerTest.cpp
     Libraries/WWVegas/WW3D2/TextureAtlasTest.cpp
     Libraries/WWVegas/WW3D2/hlod_test.cpp
     Libraries/WWVegas/WW3D2/soundrobj_test.cpp
+    Libraries/WWVegas/WWLib/jobsystem_test.cpp
     Libraries/WWVegas/WWMath/WWMathCalls.h
     Libraries/WWVegas/WWMath/WWMathDumps.h
     Libraries/WWVegas/WWMath/WWMathKeys.h

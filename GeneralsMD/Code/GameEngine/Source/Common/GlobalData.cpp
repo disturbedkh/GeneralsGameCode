@@ -35,6 +35,7 @@
 #include "WW3D2/ww3d.h"
 #include "WW3D2/texturefilter.h"
 
+#include "Common/FrameRateLimit.h"
 #include "Common/GlobalData.h"
 
 #define DEFINE_TERRAIN_LOD_NAMES
@@ -62,6 +63,7 @@
 #include "GameClient/TerrainVisual.h"
 
 #include "GameNetwork/FirewallHelper.h"
+#include "GameNetwork/GameInfo.h"
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 GlobalData* TheWritableGlobalData = nullptr;				///< The global data singleton
@@ -637,6 +639,7 @@ GlobalData::GlobalData()
 	m_useFpsLimit = FALSE;
 	m_dumpAssetUsage = FALSE;
 	m_framesPerSecondLimit = 0;
+	m_renderFpsLimit = RenderFpsSetting_GameSpeed;
 	m_chipSetType = 0;
 	m_headless = FALSE;
 	m_windowed = 0;
@@ -856,6 +859,7 @@ GlobalData::GlobalData()
 #endif
 	m_minCameraHeight = 100.0f;
 	m_maxCameraHeight = 300.0f;
+	m_cameraZoomOutLimit = 1.0f;
 	m_terrainHeightAtEdgeOfMap = 0.0f;
 
 	m_unitDamagedThresh = 0.5f;
@@ -968,6 +972,8 @@ GlobalData::GlobalData()
 
 	m_gameWindowTransitionSpeedMultiplier = 1.0f;
 
+	m_productionQueueLimit = GameInfo::DefaultProductionQueueLimit;
+
 	m_debugShowGraphicalFramerate = FALSE;
 
 	// By default, show all asserts.
@@ -998,6 +1004,7 @@ GlobalData::GlobalData()
 
 	m_simulateReplays.clear();
 	m_simulateReplayJobs = SIMULATE_REPLAYS_SEQUENTIAL;
+	m_jobThreads = 0;
 
 	for (i = LEVEL_FIRST; i <= LEVEL_LAST; ++i)
 		m_healthBonus[i] = 1.0f;
@@ -1065,6 +1072,8 @@ GlobalData::GlobalData()
 #endif
 	m_clientRetaliationModeEnabled = TRUE; //On by default.
 	m_doubleClickAttackMove = FALSE;
+	m_deselectBuilderAfterOrder = FALSE;
+	m_selectNextBuilderAfterOrder = FALSE;
 
 }
 
@@ -1208,6 +1217,8 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_useRightMouseScrollWithAlternateMouse = optionPref.getRightMouseScrollWithAlternateMouseEnabled();
 	TheWritableGlobalData->m_clientRetaliationModeEnabled = optionPref.getRetaliationModeEnabled();
 	TheWritableGlobalData->m_doubleClickAttackMove = optionPref.getDoubleClickAttackMoveEnabled();
+	TheWritableGlobalData->m_deselectBuilderAfterOrder = optionPref.getDeselectBuilderAfterOrderEnabled();
+	TheWritableGlobalData->m_selectNextBuilderAfterOrder = optionPref.getSelectNextBuilderAfterOrderEnabled();
 	TheWritableGlobalData->m_jpegQuality = optionPref.getJpegQuality();
 	TheWritableGlobalData->m_keyboardScrollFactor = optionPref.getScrollFactor();
 	TheWritableGlobalData->m_drawScrollAnchor = optionPref.getDrawScrollAnchor();
@@ -1228,6 +1239,9 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_playerInfoListFontSize = optionPref.getPlayerInfoListFontSize();
 	TheWritableGlobalData->m_showMoneyPerMinute = optionPref.getShowMoneyPerMinute();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
+	TheWritableGlobalData->m_cameraZoomOutLimit = optionPref.getCameraZoomOutLimit() / 100.0f;
+	TheWritableGlobalData->m_productionQueueLimit = optionPref.getProductionQueueLimit();
+	TheWritableGlobalData->m_renderFpsLimit = optionPref.getRenderFpsLimit();
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();
 	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();

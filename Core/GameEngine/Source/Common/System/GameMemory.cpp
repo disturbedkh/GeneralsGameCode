@@ -53,6 +53,7 @@
 // USER INCLUDES
 #include "Common/GameMemory.h"
 #include "Common/CriticalSection.h"
+#include "Common/Diagnostic/DiagnosticLog.h"
 #include "Common/Errors.h"
 #include "Common/GlobalData.h"
 #include "Common/PerfTimer.h"
@@ -247,7 +248,10 @@ static void* sysAllocateDoNotZero(Int numBytes)
 {
 	void* p = ::GlobalAlloc(GMEM_FIXED, numBytes);
 	if (!p)
+	{
+		DiagnosticLog::onAllocationFailed(numBytes);
 		throw ERROR_OUT_OF_MEMORY;
+	}
 	DEBUG_ASSERTCRASH(((size_t)p & (MEM_BOUND_ALIGNMENT-1)) == 0, ("system allocation is not %d byte aligned", MEM_BOUND_ALIGNMENT));
 #ifdef MEMORYPOOL_DEBUG
 	{

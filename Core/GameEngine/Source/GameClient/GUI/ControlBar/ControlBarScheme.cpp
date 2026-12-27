@@ -53,6 +53,7 @@
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/FramePacer.h"
 #include "Common/Player.h"
 #include "Common/PlayerTemplate.h"
 #include "Common/Recorder.h"
@@ -714,6 +715,9 @@ void ControlBarScheme::addImage( ControlBarSchemeImage *schemeImage )
 //-----------------------------------------------------------------------------
 void ControlBarScheme::updateAnim (ControlBarSchemeAnimation * anim)
 {
+	if (!TheFramePacer->hasBaseFrameElapsed())
+		return;
+
 	switch(anim->m_animType)
 	{
 		case ControlBarSchemeAnimation::CB_ANIM_SLIDE_RIGHT:

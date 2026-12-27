@@ -1483,7 +1483,7 @@ void W3DRadar::draw( Int pixelX, Int pixelY, Int width, Int height )
 	TheDisplay->drawImage( m_terrainImage, ul.x, ul.y, lr.x, lr.y );
 
 	// refresh the overlay texture once every so many frames
-	if( TheGameClient->getFrame() % OVERLAY_REFRESH_RATE == 0 )
+	if( TheGameLogic->hasUpdated() && TheGameClient->getFrame() % OVERLAY_REFRESH_RATE == 0 )
 	{
 		updateObjectTexture(m_overlayTexture);
 	}

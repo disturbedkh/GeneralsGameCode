@@ -612,6 +612,7 @@ protected:
 
 	static void	Set_Swap_Interval(int swap);
 	static int	Get_Swap_Interval();
+	static int	Get_Display_Refresh_Rate();	// In Hz, 0 if unknown.
 	static void Set_Polygon_Mode(int mode);
 
 	/*
@@ -622,6 +623,7 @@ protected:
 	static bool Find_Color_Mode(D3DFORMAT colorbuffer, int resx, int resy, UINT *mode);
 	static bool Find_Z_Mode(D3DFORMAT colorbuffer,D3DFORMAT backbuffer, D3DFORMAT *zmode);
 	static bool Test_Z_Mode(D3DFORMAT colorbuffer,D3DFORMAT backbuffer, D3DFORMAT zmode);
+	static void Use_Display_Format_For_Fullscreen_Back_Buffer();
 	static void Compute_Caps(WW3DFormat display_format);
 
 	/*
@@ -649,6 +651,8 @@ protected:
 	static bool								IsWindowed;
 	static D3DFORMAT					DisplayFormat;
 	static D3DMULTISAMPLE_TYPE	MultiSampleAntiAliasing;
+	static bool								FullscreenBackBufferUsesDisplayFormat;
+	static unsigned						FullscreenResetsWithoutPresent;
 
 
 	// shader system updates KJM v

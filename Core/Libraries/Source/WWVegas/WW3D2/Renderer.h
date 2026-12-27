@@ -187,6 +187,7 @@ public:
     static bool Is_Windowed();
     static int Get_Texture_Bitdepth();
     static int Get_Swap_Interval();
+    static int Get_Display_Refresh_Rate();
     static bool Has_Stencil();
     static WW3DFormat Get_Back_Buffer_Format();
 

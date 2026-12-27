@@ -54,6 +54,8 @@
 #include "statistics.h"
 #include "meshmdl.h"
 #include "WWMath/vp.h"
+#include "WWLib/jobsystem.h"
+#include "WWLib/simplevec.h"
 #include "decalmsh.h"
 #include "matpass.h"
 #include "camera.h"
@@ -69,8 +71,51 @@ DX8MeshRendererClass TheDX8MeshRenderer;
 bool DX8TextureCategoryClass::m_gForceMultiply = false; // Forces opaque materials to use the multiply blend - pseudo transparent effect.  jba.
 // ----------------------------------------------------------------------------
 
-static DynamicVectorClass<Vector3>				_TempVertexBuffer;
-static DynamicVectorClass<Vector3>				_TempNormalBuffer;
+/*
+** TheSuperHackers @performance disturbedkh 25/12/2026 Deforms the visible skins with all processor cores.
+** The main thread decides where the vertices of each mesh go and does everything that involves Direct3D or the mesh
+** lists. The other threads only read the meshes and write to the vertices of the meshes that they work on.
+*/
+class SkinTaskListClass
+{
+public:
+	SkinTaskListClass() : OpenGroupVertexCount(0), MaxMeshVertexCount(0) {}
+
+	// Adds a mesh to deform. It must have the given room in the locked vertex buffer.
+	void Add(MeshClass * mesh, VertexFormatXYZNDUV2 * dest_verts);
+
+	// Writes the vertices of all added meshes and removes the meshes from the list.
+	void Run();
+
+	void Free_Memory();
+
+	// Processes groups of meshes. Is called by the job system in several threads at the same time.
+	void operator()(int begin, int end);
+
+private:
+	// Meshes are grouped until they have this many vertices, because handing work to another thread takes some time.
+	// It also means that a few skins do not wake up more threads than they are worth. A group takes about 15 us.
+	enum { MIN_GROUP_VERTEX_COUNT = 2048 };
+
+	struct TaskStruct
+	{
+		MeshClass * Mesh;
+		VertexFormatXYZNDUV2 * DestVerts;
+	};
+
+	static void Write_Vertices(const TaskStruct & task, Vector3 * loc, Vector3 * norm);
+
+	SimpleDynVecClass<TaskStruct> Tasks;
+	SimpleDynVecClass<int> GroupEnds;	// Index after the last task of each group.
+	int OpenGroupVertexCount;
+	int MaxMeshVertexCount;
+
+	// Each thread needs its own scratch memory.
+	SimpleVecClass<Vector3> TempVertexBuffer[JobSystemClass::MAX_THREADS];
+	SimpleVecClass<Vector3> TempNormalBuffer[JobSystemClass::MAX_THREADS];
+};
+
+static SkinTaskListClass								_SkinTasks;
 
 static MultiListClass<MeshModelClass>			_RegisteredMeshList;
 static TextureCategoryList							texture_category_delete_list;
@@ -1244,6 +1289,123 @@ void DX8FVFCategoryContainer::Generate_Texture_Categories(Vertex_Split_Table& sp
 
 // ----------------------------------------------------------------------------
 
+void SkinTaskListClass::Add(MeshClass * mesh, VertexFormatXYZNDUV2 * dest_verts)
+{
+	const int vertex_count = mesh->Peek_Model()->Get_Vertex_Count();
+
+	TaskStruct task;
+	task.Mesh = mesh;
+	task.DestVerts = dest_verts;
+	Tasks.Add(task);
+
+	if (OpenGroupVertexCount == 0)
+		GroupEnds.Add(Tasks.Count());
+	else
+		GroupEnds[GroupEnds.Count() - 1] = Tasks.Count();
+
+	OpenGroupVertexCount += vertex_count;
+	if (OpenGroupVertexCount >= MIN_GROUP_VERTEX_COUNT)
+		OpenGroupVertexCount = 0;
+
+	if (MaxMeshVertexCount < vertex_count)
+		MaxMeshVertexCount = vertex_count;
+}
+
+void SkinTaskListClass::Run()
+{
+	// Allocate here, so that the threads do not have to wait for each other to get memory.
+	for (int i = 0; i < JobSystemClass::Get_Thread_Count(); ++i)
+	{
+		TempVertexBuffer[i].Uninitialised_Grow(MaxMeshVertexCount);
+		TempNormalBuffer[i].Uninitialised_Grow(MaxMeshVertexCount);
+	}
+
+	JobSystemClass::Parallel_For(GroupEnds.Count(), 1, *this);
+
+	Tasks.Delete_All(false);
+	GroupEnds.Delete_All(false);
+	OpenGroupVertexCount = 0;
+}
+
+void SkinTaskListClass::Free_Memory()
+{
+	Tasks.Resize(0);
+	GroupEnds.Resize(0);
+	for (int i = 0; i < JobSystemClass::MAX_THREADS; ++i)
+	{
+		TempVertexBuffer[i].Resize(0);
+		TempNormalBuffer[i].Resize(0);
+	}
+	MaxMeshVertexCount = 0;
+}
+
+void SkinTaskListClass::operator()(int begin, int end)
+{
+	if (MaxMeshVertexCount == 0)
+		return;
+
+	const int thread_index = JobSystemClass::Get_Thread_Index();
+	Vector3 * loc = &TempVertexBuffer[thread_index][0];
+	Vector3 * norm = &TempNormalBuffer[thread_index][0];
+
+	const int task_end = GroupEnds[end - 1];
+	for (int i = begin == 0 ? 0 : GroupEnds[begin - 1]; i < task_end; ++i)
+	{
+		Write_Vertices(Tasks[i], loc, norm);
+	}
+}
+
+void SkinTaskListClass::Write_Vertices(const TaskStruct & task, Vector3 * loc, Vector3 * norm)
+{
+	MeshModelClass * mmc = task.Mesh->Peek_Model();
+	const int mesh_vertex_count = mmc->Get_Vertex_Count();
+	const Vector2* uv0=mmc->Get_UV_Array_By_Index(0);
+	const Vector2* uv1=mmc->Get_UV_Array_By_Index(1);
+	const unsigned* diffuse=mmc->Get_Color_Array(0,false);
+
+	VertexFormatXYZNDUV2* verts=task.DestVerts;
+
+	task.Mesh->Get_Deformed_Vertices(loc,norm);
+
+	for (int v=0;v<mesh_vertex_count;++v) {
+		verts[v].x=(*loc)[0];
+		verts[v].y=(*loc)[1];
+		verts[v].z=(*loc)[2];
+		verts[v].nx=(*norm)[0];
+		verts[v].ny=(*norm)[1];
+		verts[v].nz=(*norm)[2];
+		if (diffuse) {
+			verts[v].diffuse=*diffuse++;
+		}
+		else {
+			verts[v].diffuse=0;
+		}
+		if (uv0) {
+			verts[v].u1=(*uv0)[0];
+			verts[v].v1=(*uv0)[1];
+			uv0++;
+		}
+		else {
+			verts[v].u1=0.0f;
+			verts[v].v1=0.0f;
+		}
+		if (uv1) {
+			verts[v].u2=(*uv1)[0];
+			verts[v].v2=(*uv1)[1];
+			uv1++;
+		}
+		else {
+			verts[v].u2=0.0f;
+			verts[v].v2=0.0f;
+		}
+
+		loc++;
+		norm++;
+	}
+}
+
+// ----------------------------------------------------------------------------
+
 DX8SkinFVFCategoryContainer::DX8SkinFVFCategoryContainer(bool sorting)
 	:
 	DX8FVFCategoryContainer(DX8_FVF_XYZNUV1,sorting),
@@ -1343,54 +1505,7 @@ void DX8SkinFVFCategoryContainer::Render()
 		WWASSERT((vertex_offset+mesh_vertex_count)<=VisibleVertexCount);
 			DX8_RECORD_SKIN_RENDER(mesh->Get_Num_Polys(),mesh_vertex_count);
 
-				if (_TempVertexBuffer.Length() < mesh_vertex_count) _TempVertexBuffer.Resize(mesh_vertex_count);
-				if (_TempNormalBuffer.Length() < mesh_vertex_count) _TempNormalBuffer.Resize(mesh_vertex_count);
-
-				Vector3* loc=&(_TempVertexBuffer[0]);
-				Vector3* norm=&(_TempNormalBuffer[0]);
-				const Vector2* uv0=mmc->Get_UV_Array_By_Index(0);
-				const Vector2* uv1=mmc->Get_UV_Array_By_Index(1);
-				const unsigned* diffuse=mmc->Get_Color_Array(0,false);
-
-				VertexFormatXYZNDUV2* verts=dest_verts+vertex_offset;
-
-				mesh->Get_Deformed_Vertices(loc,norm);
-
-				for (int v=0;v<mesh_vertex_count;++v) {
-					verts[v].x=(*loc)[0];
-					verts[v].y=(*loc)[1];
-					verts[v].z=(*loc)[2];
-					verts[v].nx=(*norm)[0];
-					verts[v].ny=(*norm)[1];
-					verts[v].nz=(*norm)[2];
-					if (diffuse) {
-						verts[v].diffuse=*diffuse++;
-					}
-					else {
-						verts[v].diffuse=0;
-					}
-					if (uv0) {
-						verts[v].u1=(*uv0)[0];
-						verts[v].v1=(*uv0)[1];
-						uv0++;
-					}
-					else {
-						verts[v].u1=0.0f;
-						verts[v].v1=0.0f;
-					}
-					if (uv1) {
-						verts[v].u2=(*uv1)[0];
-						verts[v].v2=(*uv1)[1];
-						uv1++;
-					}
-					else {
-						verts[v].u2=0.0f;
-						verts[v].v2=0.0f;
-					}
-
-					loc++;
-					norm++;
-				}
+				_SkinTasks.Add(mesh,dest_verts+vertex_offset);
 
 				mesh->Set_Base_Vertex_Offset(vertex_offset);
 				vertex_offset+=mesh_vertex_count;
@@ -1398,6 +1513,9 @@ void DX8SkinFVFCategoryContainer::Render()
 
 				mesh = mesh->Peek_Next_Visible_Skin();
 			}
+
+			// The vertex buffer must remain locked until all vertices are written.
+			_SkinTasks.Run();
 		}
 
 		SNAPSHOT_SAY(("Set vb: %x ib: %x",&vb.FVF_Info(),index_buffer));
@@ -2002,8 +2120,7 @@ void DX8MeshRendererClass::Shutdown()
 	visible_decal_meshes = nullptr;
 	Invalidate(true);
 	Clear_Pending_Delete_Lists();
-	_TempVertexBuffer.Clear();	//free memory
-	_TempNormalBuffer.Clear();
+	_SkinTasks.Free_Memory();
 }
 
 // ----------------------------------------------------------------------------

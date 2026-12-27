@@ -28,10 +28,12 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/Diagnostic/SimulationTrace.h"
 #include "Common/FramePacer.h"
 #include "Common/GameEngine.h"
 #include "Common/ReplaySimulation.h"
 #include "ICU/IcuLoader.h"
+#include "WWLib/jobsystem.h"
 
 
 /**
@@ -40,6 +42,14 @@
 Int GameMain()
 {
 	int exitcode = 0;
+
+	// TheSuperHackers @feature disturbedkh 25/12/2026 Start the threads that share the work of the game.
+	// Results do not depend on them. A headless game often runs next to others, so it uses them only if it was asked to.
+	if (!TheGlobalData->m_headless || TheGlobalData->m_jobThreads > 0)
+	{
+		JobSystemClass::Init(TheGlobalData->m_jobThreads);
+	}
+
 	// initialize the game engine using factory function
 	TheFramePacer = new FramePacer();
 	TheFramePacer->enableFramesPerSecondLimit(TRUE);
@@ -69,6 +79,10 @@ Int GameMain()
 	TheFramePacer = nullptr;
 	delete TheGameEngine;
 	TheGameEngine = nullptr;
+
+	SimulationTrace::close();
+
+	JobSystemClass::Shutdown();
 
 #if defined(RTS_ICU_DYNAMIC)
 	// Unload icu.dll only after the engine and its threads that convert strings have shut down.

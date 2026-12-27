@@ -48,7 +48,10 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/Language.h"
+#include "Common/NameKeyGenerator.h"
+#include "GameClient/DisplayString.h"
 #include "GameClient/Gadget.h"
+#include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Keyboard.h"
 
@@ -364,6 +367,74 @@ void GadgetCheckBoxToggle( GameWindow *g)
 	TheWindowManager->winSendSystemMsg( g->winGetOwner(), GBM_SELECTED,
 																					(WindowMsgData)g, 0 );
 
+}
+
+// GadgetCheckBoxCreateLike ============================================
+//=============================================================================
+/** TheSuperHackers @feature 27/12/2026 Creates a check box that looks like the given one and has the same parent, size and
+	* position. This allows to add options to a menu without a change of its window file, which belongs to the game data. */
+//=============================================================================
+GameWindow *GadgetCheckBoxCreateLike( GameWindow *source, const char *name, UnicodeString text, UnicodeString tooltip )
+{
+	if (source == nullptr)
+		return nullptr;
+
+	// Copies the look only. The whole instance data must not be copied, because it owns the display strings.
+	const WinInstanceData *sourceData = source->winGetInstanceData();
+	WinInstanceData instData;
+	instData.m_id = TheNameKeyGenerator->nameToKey(name);
+	instData.m_decoratedNameString = name;
+	instData.m_style = sourceData->m_style;
+	instData.m_enabledText = sourceData->m_enabledText;
+	instData.m_disabledText = sourceData->m_disabledText;
+	instData.m_hiliteText = sourceData->m_hiliteText;
+	instData.m_imageOffset = sourceData->m_imageOffset;
+	instData.m_tooltipDelay = sourceData->m_tooltipDelay;
+	for (Int i = 0; i < MAX_DRAW_DATA; ++i)
+	{
+		instData.m_enabledDrawData[i] = sourceData->m_enabledDrawData[i];
+		instData.m_disabledDrawData[i] = sourceData->m_disabledDrawData[i];
+		instData.m_hiliteDrawData[i] = sourceData->m_hiliteDrawData[i];
+	}
+
+	Int x, y, width, height;
+	source->winGetPosition(&x, &y);
+	source->winGetSize(&width, &height);
+
+	GameWindow *checkBox = TheWindowManager->gogoGadgetCheckbox(source->winGetParent(), source->winGetStatus(),
+		x, y, width, height, &instData, source->winGetFont(), FALSE);
+
+	if (checkBox)
+	{
+		GadgetCheckBoxSetText(checkBox, text);
+		checkBox->winSetTooltip(tooltip);
+	}
+
+	return checkBox;
+}
+
+// GadgetCheckBoxFitToText ============================================
+//=============================================================================
+/** Makes the check box as wide as its box and text, so that it does not take the clicks of its neighbors */
+//=============================================================================
+void GadgetCheckBoxFitToText( GameWindow *g )
+{
+	if (g == nullptr)
+		return;
+
+	DisplayString *text = g->winGetInstanceData()->getTextDisplayString();
+	if (text == nullptr)
+		return;
+
+	if (text->getFont() != g->winGetFont())
+		text->setFont(g->winGetFont());
+
+	Int width, height, textWidth, textHeight;
+	g->winGetSize(&width, &height);
+	text->getSize(&textWidth, &textHeight);
+
+	// The box is as wide as it is high.
+	g->winSetSize(height + textWidth, height);
 }
 
 // GadgetCheckBoxIsChecked ======================================================

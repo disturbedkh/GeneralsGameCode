@@ -552,6 +552,13 @@ void W3DDisplay::setGamma(Real gamma, Real bright, Real contrast, Bool calibrate
 	Renderer::Set_Gamma(gamma,bright,contrast,calibrate, false);
 }
 
+/** Get the refresh rate of the monitor that shows the game */
+//=============================================================================
+Int W3DDisplay::getRefreshRate()
+{
+	return Renderer::Get_Display_Refresh_Rate();
+}
+
 /** Set resolution of display */
 //=============================================================================
 Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt bitdepth, Bool windowed )
@@ -570,6 +577,9 @@ Bool W3DDisplay::setDisplayMode( UnsignedInt xres, UnsignedInt yres, UnsignedInt
 		// cached for the old resolution is now dead weight. Discard the current glyphs and start
 		// with a clean slate.
 		WW3DAssetManager::Get_Instance()->Free_All_FontChars_Glyph_Caches();
+
+		// The new display mode can have another refresh rate.
+		TheFramePacer->refreshRenderFpsLimit();
 
 		return TRUE;
 	}
@@ -2154,7 +2164,8 @@ AGAIN:
 						width = ( TheDisplay->getWidth() - m_cinematicDisplayString->getWidth() ) / 2;
 					m_cinematicDisplayString->draw( width, height, color, backColor );
 
-					m_cinematicTextFrames--;
+					if (TheFramePacer->hasBaseFrameElapsed())
+						m_cinematicTextFrames--;
 				}
 
 				if ( m_debugDisplayCallback )

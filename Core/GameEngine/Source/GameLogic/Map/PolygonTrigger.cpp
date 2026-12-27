@@ -33,6 +33,7 @@
 #include "Common/MapReaderWriterInfo.h"
 #include "Common/Xfer.h"
 #include "GameLogic/PolygonTrigger.h"
+#include "GameLogic/ReadOnlySimulation.h"
 #include "GameLogic/TerrainLogic.h"
 
 /* ********* PolygonTrigger class ****************************/
@@ -286,6 +287,8 @@ void PolygonTrigger::WritePolygonTriggersDataChunk(DataChunkOutput &chunkWriter)
 */
 void PolygonTrigger::updateBounds()	const
 {
+	DEBUG_ASSERTCRASH(!ReadOnlySimulation::isActive(), ("must not store the bounds now"));
+
 	const Int BIG_INT=0x7ffff0;
 	m_bounds.lo.x = m_bounds.lo.y = BIG_INT;
 	m_bounds.hi.x = m_bounds.hi.y = -BIG_INT;
@@ -465,13 +468,16 @@ Real PolygonTrigger::getRadius()	const
 */
 Bool PolygonTrigger::pointInTrigger(ICoord3D &point) const
 {
-	if (m_boundsNeedsUpdate) {
+	if (m_boundsNeedsUpdate && !ReadOnlySimulation::isActive()) {
 		updateBounds();
 	}
-	if (point.x < m_bounds.lo.x) return false;
-	if (point.y < m_bounds.lo.y) return false;
-	if (point.x > m_bounds.hi.x) return false;
-	if (point.y > m_bounds.hi.y) return false;
+	// The bounds only save time. The test below finds the same without them.
+	if (!m_boundsNeedsUpdate) {
+		if (point.x < m_bounds.lo.x) return false;
+		if (point.y < m_bounds.lo.y) return false;
+		if (point.x > m_bounds.hi.x) return false;
+		if (point.y > m_bounds.hi.y) return false;
+	}
 
 	Bool inside = false;
 	Int i;

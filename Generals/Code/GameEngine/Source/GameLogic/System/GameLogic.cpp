@@ -33,6 +33,8 @@
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/BuildAssistant.h"
 #include "Common/CRCDebug.h"
+#include "Common/Diagnostic/SearchCheck.h"
+#include "Common/Diagnostic/SimulationTrace.h"
 #include "Common/FramePacer.h"
 #include "Common/GameAudio.h"
 #include "Common/GameEngine.h"
@@ -222,6 +224,7 @@ GameLogic::GameLogic()
 	m_isInUpdate = FALSE;
 
 	m_rankPointsToAddAtGameStart = 0;
+	m_productionQueueLimit = GameInfo::DefaultProductionQueueLimit;
 
 	for(Int i = 0; i < MAX_SLOTS; i++)
 	{
@@ -401,6 +404,9 @@ void GameLogic::init()
 //-------------------------------------------------------------------------------------------------
 void GameLogic::reset()
 {
+	// Do this before anything that other threads read is gone.
+	TheAI->pathfinder()->discardBackgroundSearches();
+
 	m_thingTemplateBuildableOverrides.clear();
 	m_controlBarOverrides.clear();
 
@@ -475,6 +481,7 @@ void GameLogic::reset()
 	TheWaterTransparency = (WaterTransparencySetting*) wt->deleteOverrides();
 
 	m_rankPointsToAddAtGameStart = 0;
+	m_productionQueueLimit = GameInfo::DefaultProductionQueueLimit;
 }
 
 static Object * placeObjectAtPosition(Int slotNum, AsciiString objectTemplateName, Coord3D& pos, Player *pPlayer,
@@ -1107,6 +1114,16 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		{
 		  TheGameInfo = TheSkirmishGameInfo;
 		}
+	}
+
+	// The limit comes from the game info when there can be a replay or other players, because it has to be the same for all.
+	if ( TheGameInfo != nullptr && m_gameMode != GAME_SINGLE_PLAYER )
+	{
+		m_productionQueueLimit = TheGameInfo->getProductionQueueLimit();
+	}
+	else
+	{
+		m_productionQueueLimit = TheGlobalData->m_productionQueueLimit;
 	}
 
 	checkForDuplicateColors( TheGameInfo );
@@ -3170,6 +3187,10 @@ void GameLogic::update()
 	PROFILER_SECTION_COLOR(0x4CAF50);
 
 	LatchRestore<Bool> inUpdateLatch(m_isInUpdate, TRUE);
+
+	// The simulation must not change while other threads search paths.
+	TheAI->pathfinder()->finishBackgroundSearches();
+
 #ifdef DO_UNIT_TIMINGS
 	unitTimings();
 #endif
@@ -3436,8 +3457,14 @@ void GameLogic::update()
 	// increment world time
 	if (!m_startNewGame)
 	{
+		SimulationTrace::onLogicFrameDone();
+		SearchCheck::onLogicFrameDone();
+
 		m_frame++;
 		m_hasUpdated = TRUE;
+
+		// Use the time until the next update.
+		TheAI->pathfinder()->startBackgroundSearches();
 	}
 }
 

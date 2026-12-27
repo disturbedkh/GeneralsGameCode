@@ -1242,6 +1242,7 @@ InGameUI::InGameUI()
 
 	m_idleWorkerWin = nullptr;
 	m_currentIdleWorkerDisplay = -1;
+	m_ignoreDoubleClick = FALSE;
 
 	m_waypointMode			= false;
 	m_forceAttackMode		= false;
@@ -1685,7 +1686,7 @@ void InGameUI::handleBuildPlacements()
 			// delay time between checks or we need to come up with a way of recording what is
 			// valid and what isn't or "fudge" the results to feel "ok"
 			//
-			if( TheGameClient->getFrame() & 0x1 )
+			if( TheGameLogic->hasUpdated() && (TheGameClient->getFrame() & 0x1) )
 			{
 				TheTerrainVisual->removeAllBibs();
 
@@ -1874,12 +1875,13 @@ void InGameUI::update()
 	UnsignedInt currLogicFrame = TheGameLogic->getFrame();
 	// TheSuperHackers @bugfix bobtista 13/08/2026 Convert milliseconds to logic frames
 	const int messageTimeout = REAL_TO_INT_CEIL( ConvertDurationFromMsecsToFrames( (Real)m_messageDelayMS ) );
+	const Bool hasBaseFrameElapsed = TheFramePacer->hasBaseFrameElapsed();
 	UnsignedByte r, g, b, a;
 	Int amount;
 	for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 	{
 
-		if( currLogicFrame - m_uiMessages[ i ].timestamp > messageTimeout )
+		if( hasBaseFrameElapsed && currLogicFrame - m_uiMessages[ i ].timestamp > messageTimeout )
 		{
 
 			// get the current color of this text
@@ -1909,7 +1911,7 @@ void InGameUI::update()
 	if( m_militarySubtitle )		// if we have a subtitle, work on it
 	{
 		// if the timeis frozen by a script, then we still want the text to display
-		if(TheScriptEngine->isTimeFrozenScript())
+		if(hasBaseFrameElapsed && TheScriptEngine->isTimeFrozenScript())
 		{
 			m_militarySubtitle->lifetime--;
 			m_militarySubtitle->blockBeginFrame--;
@@ -1921,7 +1923,7 @@ void InGameUI::update()
 			//steal colins fade from above :)
 			GameGetColorComponents( m_militarySubtitle->color, &r, &g, &b, &a );
 			// start fading the alpha on this color down
-			amount = REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) );
+			amount = hasBaseFrameElapsed ? REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) ) : 0;
 			if( a - amount < 0 )
 			{
 				removeMilitarySubtitle();
@@ -5978,6 +5980,125 @@ ObjectPtrVector InGameUI::getUniqueIdleWorkers(const ObjectList& idleWorkers)
 	return uniqueIdleWorkers;
 }
 
+// TheSuperHackers @feature 27/12/2026 Releases the selected builders after the player has ordered them to build, so that
+// a stray click can no longer send them elsewhere. Can select the next idle builder, so that it can take the next build
+// order right away. Does nothing but change the selection of the local player. The other players and the replay receive
+// that like any other selection, therefore this works in all matches.
+void InGameUI::releaseBuildersAfterOrder( const Coord3D &buildPos )
+{
+	if (!TheGlobalData->m_deselectBuilderAfterOrder && !TheGlobalData->m_selectNextBuilderAfterOrder)
+		return;
+
+	// Leave the selection alone if it contains anything else than builders of the player.
+	const ThingTemplate *builderTemplate = nullptr;
+	DrawableList::const_iterator it;
+	for (it = m_selectedDrawables.begin(); it != m_selectedDrawables.end(); ++it)
+	{
+		const Object *obj = (*it)->getObject();
+		if (!obj || !obj->isKindOf(KINDOF_DOZER) || !obj->isLocallyControlled())
+			return;
+
+		builderTemplate = obj->getTemplate();
+	}
+
+	if (!builderTemplate)
+		return;
+
+	Object *nextBuilder = nullptr;
+	if (TheGlobalData->m_selectNextBuilderAfterOrder)
+	{
+		const UnsignedInt now = TheGameLogic->getFrame();
+		std::vector<OrderedBuilder> orderedBuilders;
+		for (size_t i = 0; i < m_orderedBuilders.size(); ++i)
+		{
+			if (wasBuilderOrderedRecently(m_orderedBuilders[i].id))
+				orderedBuilders.push_back(m_orderedBuilders[i]);
+		}
+		for (it = m_selectedDrawables.begin(); it != m_selectedDrawables.end(); ++it)
+		{
+			OrderedBuilder orderedBuilder;
+			orderedBuilder.id = (*it)->getObject()->getID();
+			orderedBuilder.frame = now;
+			orderedBuilders.push_back(orderedBuilder);
+		}
+		m_orderedBuilders.swap(orderedBuilders);
+
+		nextBuilder = findNextIdleBuilder(builderTemplate, buildPos);
+	}
+
+	// Without another idle builder, the builders remain selected unless the player wants them to be deselected.
+	if (!nextBuilder && !TheGlobalData->m_deselectBuilderAfterOrder)
+		return;
+
+	// Deselecting also ends the placement mode once more, which would clear this. It needs to be kept, because the button
+	// release of this very click can still follow and would deselect the next builder in alternate mouse mode.
+	const Bool preventDeselection = getPreventLeftClickDeselectionInAlternateMouseModeForOneClick();
+
+	deselectAllDrawables();
+
+	if (nextBuilder)
+	{
+		// Without sound, because it would cut off the reply of the builder that has just received the order.
+		GameMessage *teamMsg = TheMessageStream->appendMessage( GameMessage::MSG_CREATE_SELECTED_GROUP_NO_SOUND );
+		teamMsg->appendBooleanArgument( TRUE );
+		teamMsg->appendObjectIDArgument( nextBuilder->getID() );
+		selectDrawable( nextBuilder->getDrawable() );
+	}
+
+	setPreventLeftClickDeselectionInAlternateMouseModeForOneClick(preventDeselection);
+	setDoubleClickIgnored(TRUE);
+}
+
+// Finds the idle builder that is closest to the given position. Prefers builders of the given kind, because these can
+// construct the same buildings.
+Object *InGameUI::findNextIdleBuilder( const ThingTemplate *preferredTemplate, const Coord3D &pos )
+{
+	const Int index = ThePlayerList->getLocalPlayer()->getPlayerIndex();
+	Object *bestBuilder = nullptr;
+	Bool isBestPreferred = FALSE;
+	Real bestDistSqr = 0.0f;
+
+	for (ObjectListIt it = m_idleWorkers[index].begin(); it != m_idleWorkers[index].end(); ++it)
+	{
+		Object *obj = *it;
+		const Drawable *draw = obj->getDrawable();
+
+		// Builders inside of transports, tunnels and so on cannot be selected.
+		if (!draw || draw->isSelected() || obj->getContainedBy() || !obj->isSelectable() || obj->isDisabled())
+			continue;
+
+		if (wasBuilderOrderedRecently(obj->getID()))
+			continue;
+
+		const Bool isPreferred = obj->getTemplate()->isEquivalentTo(preferredTemplate);
+		const Real dx = obj->getPosition()->x - pos.x;
+		const Real dy = obj->getPosition()->y - pos.y;
+		const Real distSqr = dx * dx + dy * dy;
+
+		if (!bestBuilder || (isPreferred && !isBestPreferred) || (isPreferred == isBestPreferred && distSqr < bestDistSqr))
+		{
+			bestBuilder = obj;
+			isBestPreferred = isPreferred;
+			bestDistSqr = distSqr;
+		}
+	}
+
+	return bestBuilder;
+}
+
+// An order is carried out with a delay, which is noticeable in network games. Until then the builder is still idle.
+Bool InGameUI::wasBuilderOrderedRecently( ObjectID id ) const
+{
+	const UnsignedInt MAX_ORDER_DELAY = 3 * LOGICFRAMES_PER_SECOND;
+
+	for (size_t i = 0; i < m_orderedBuilders.size(); ++i)
+	{
+		if (m_orderedBuilders[i].id == id && TheGameLogic->getFrame() - m_orderedBuilders[i].frame < MAX_ORDER_DELAY)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 Int InGameUI::getIdleWorkerCount()
 {
 	Player* player = rts::getObservedOrLocalPlayer();
@@ -6038,6 +6159,8 @@ void InGameUI::resetIdleWorker()
 	{
 		m_idleWorkers[i].clear();
 	}
+	m_orderedBuilders.clear();
+	m_ignoreDoubleClick = FALSE;
 
 }
 

@@ -50,6 +50,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/ActionManager.h"
+#include "Common/Diagnostic/SearchCheck.h"
 #include "Common/DiscreteCircle.h"
 #include "Common/GameEngine.h"
 #include "Common/GameState.h"
@@ -74,6 +75,7 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
+#include "GameLogic/ReadOnlySimulation.h"
 #include "GameLogic/Squad.h"
 #include "GameLogic/GhostObject.h"
 
@@ -87,6 +89,8 @@
 #ifdef PM_CACHE_TERRAIN_HEIGHT
 #include "Common/MapObject.h"
 #endif
+
+#include "WWLib/jobsystem.h"
 
 #include <Utility/algorithm_adapter.h>
 
@@ -116,6 +120,67 @@ const Real HUGE_DIST_SQR = (HUGE_DIST*HUGE_DIST);
 
 //-----------------------------------------------------------------------------
 static PartitionContactList* TheContactList = nullptr;
+
+//-----------------------------------------------------------------------------
+// TheSuperHackers @feature disturbedkh 25/12/2026 Remember in every thread separately which objects a search has already
+// looked at, because they used to be marked in the objects themselves, which made it impossible to search in several
+// threads at once.
+
+// Hands out the smallest possible numbers, so that they can be used as an index.
+class SearchIndices
+{
+public:
+	SearchIndices() : m_count(0) {}
+
+	Int allocate()
+	{
+		if (m_free.empty())
+			return m_count++;
+
+		const Int index = m_free.back();
+		m_free.pop_back();
+		return index;
+	}
+
+	void release(Int index) { m_free.push_back(index); }
+
+	Int getCount() const { return m_count; }
+
+private:
+	Int m_count;
+	std::vector<Int> m_free;
+};
+
+static SearchIndices TheSearchIndices;
+
+class SearchMarks
+{
+public:
+	SearchMarks() : m_searchNumber(0) {}
+
+	// Afterwards an object is marked if its mark is equal to the search number.
+	void beginSearch()
+	{
+		if (m_marks.size() < static_cast<size_t>(TheSearchIndices.getCount()))
+			m_marks.resize(TheSearchIndices.getCount(), 0);
+
+		if (++m_searchNumber == 0)
+		{
+			std::fill(m_marks.begin(), m_marks.end(), 0);
+			m_searchNumber = 1;
+		}
+	}
+
+	UnsignedInt getSearchNumber() const { return m_searchNumber; }
+	UnsignedInt *getMarks() { return m_marks.empty() ? nullptr : &m_marks[0]; }
+
+private:
+	UnsignedInt m_searchNumber;
+	std::vector<UnsignedInt> m_marks;
+	char m_padding[64];	// Keeps the threads from slowing each other down by writing to the same cache line.
+};
+
+static SearchMarks TheSearchMarks[JobSystemClass::MAX_THREADS];
 
 //-----------------------------------------------------------------------------
 //         Local Types
@@ -1528,7 +1593,7 @@ PartitionData::PartitionData()
 	m_coiArrayCount = 0;
 	m_coiArray = nullptr;
 	m_coiInUseCount = 0;
-	m_doneFlag = 0;
+	m_searchIndex = TheSearchIndices.allocate();
 	m_dirtyStatus = NOT_DIRTY;
 	m_lastCell = nullptr;
 	for (int i = 0; i < MAX_PLAYER_COUNT; ++i)
@@ -1545,6 +1610,7 @@ PartitionData::~PartitionData()
 	//DEBUG_LOG(("toss pd for pd %08lx obj %08lx",this,m_object));
 	removeAllTouchedCells();
 	freeCoiArray();
+	TheSearchIndices.release(m_searchIndex);
 	DEBUG_ASSERTCRASH(ThePartitionManager, ("ThePartitionManager is null"));
 	if (ThePartitionManager && ThePartitionManager->isInListDirtyModules(this))
 	{
@@ -1587,11 +1653,70 @@ void PartitionData::friend_setShroudednessPrevious(Int playerIndex, ObjectShroud
 }
 
 //-----------------------------------------------------------------------------
+ObjectShroudStatus PartitionData::calcFoggedStatus(Int playerIndex) const
+{
+	if (m_object && m_ghostObject)	//object does not exist for modules holding only GhostObjects
+	{
+		//fogged but may not be visible if faction unit or faction building that has not been seen before
+		Player *player=ThePlayerList->getNthPlayer(playerIndex);
+		if (player->getRelationship(m_object->getTeam()) == NEUTRAL)
+		{
+			//anything neutral that moves around will not be rendered inside fog.
+			if (!m_object->isKindOf(KINDOF_IMMOBILE))
+				return OBJECTSHROUD_SHROUDED;
+		}
+		else	//Not neutral
+		{
+			//enemy unit will always be shrouded unless it's a building that's already been seen by the player.  Fogged Mines are also always
+			//shroued no matter what.
+			if (!(m_object->isKindOf(KINDOF_IMMOBILE) && m_everSeenByPlayer[playerIndex]) || m_object->isKindOf(KINDOF_MINE))
+				return OBJECTSHROUD_SHROUDED;
+		}
+	}
+	return OBJECTSHROUD_FOGGED;	//object is visible but fogged.
+}
+
+//-----------------------------------------------------------------------------
+// TheSuperHackers @feature disturbedkh 25/12/2026 Several threads can use this at the same time.
+ObjectShroudStatus PartitionData::peekShroudedStatus(Int playerIndex) const
+{
+	if (!ThePartitionManager->getUpdatedSinceLastReset())
+		return OBJECTSHROUD_INVALID;
+
+	const ObjectShroudStatus status = m_shroudedness[playerIndex];
+	if (status != OBJECTSHROUD_INVALID && status != OBJECTSHROUD_INVALID_BUT_PREVIOUS_VALID)
+		return status;
+
+	Int shroudedCells = 0;
+	Int foggedCells = 0;
+	for (Int i = 0; i < m_coiInUseCount; ++i)
+	{
+		const CellShroudStatus cellStatus = m_coiArray[i].getCell()->getShroudStatusForPlayer(playerIndex);
+		if (cellStatus == CELLSHROUD_SHROUDED)
+			++shroudedCells;
+		else if (cellStatus == CELLSHROUD_FOGGED)
+			++foggedCells;
+	}
+
+	// Stuff off the map has no cells and is shrouded.
+	if (shroudedCells == m_coiInUseCount)
+		return OBJECTSHROUD_SHROUDED;
+	if (shroudedCells + foggedCells == m_coiInUseCount)
+		return calcFoggedStatus(playerIndex);
+	if (shroudedCells == 0 && foggedCells == 0)
+		return OBJECTSHROUD_CLEAR;
+	return OBJECTSHROUD_PARTIAL_CLEAR;
+}
+
+//-----------------------------------------------------------------------------
 ObjectShroudStatus PartitionData::getShroudedStatus(Int playerIndex)
 {
 	// sanity
 	DEBUG_ASSERTCRASH( playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT,
 										 ("PartitionData::getShroudedStatus - Invalid player index '%d'", playerIndex) );
+
+	if (ReadOnlySimulation::isActive())
+		return peekShroudedStatus(playerIndex);
 
 	if (!ThePartitionManager->getUpdatedSinceLastReset())
 	{
@@ -1635,24 +1760,9 @@ ObjectShroudStatus PartitionData::getShroudedStatus(Int playerIndex)
 		}
 		else if( shroudedCells + foggedCells == m_coiInUseCount )
 		{
-			m_shroudedness[playerIndex] = OBJECTSHROUD_FOGGED;	//object is visible but fogged.
+			m_shroudedness[playerIndex] = calcFoggedStatus(playerIndex);
 			if (m_object && m_ghostObject)	//object does not exist for modules holding only GhostObjects
 			{
-				//fogged but may not be visible if faction unit or faction building that has not been seen before
-				Player *player=ThePlayerList->getNthPlayer(playerIndex);
-				if (player->getRelationship(m_object->getTeam()) == NEUTRAL)
-				{
-					//anything neutral that moves around will not be rendered inside fog.
-					if (!m_object->isKindOf(KINDOF_IMMOBILE))
-						m_shroudedness[playerIndex] = OBJECTSHROUD_SHROUDED;
-				}
-				else	//Not neutral
-				{
-					//enemy unit will always be shrouded unless it's a building that's already been seen by the player.  Fogged Mines are also always
-					//shroued no matter what.
-					if (!(m_object->isKindOf(KINDOF_IMMOBILE) && m_everSeenByPlayer[playerIndex]) || m_object->isKindOf(KINDOF_MINE))
-						m_shroudedness[playerIndex] = OBJECTSHROUD_SHROUDED;
-				}
 				if (m_shroudedness[playerIndex] == OBJECTSHROUD_FOGGED)
 				{
 					//successfully applied fog to object so check if we need to freeze it's state
@@ -3282,26 +3392,36 @@ Object *PartitionManager::getClosestObjects(
 	//USE_PERF_TIMER(getClosestObjects)
 
 #ifdef DUMP_PERF_STATS
-	if (TheGameLogic->getFrame() != s_gcoPerfFrame)
+	// Only measure the main thread, because nothing protects these numbers.
+	const Bool isMeasured = JobSystemClass::Get_Thread_Index() == 0;
+	if (isMeasured && TheGameLogic->getFrame() != s_gcoPerfFrame)
 	{
 		s_gcoPerfFrame = TheGameLogic->getFrame();
 		s_countInClosestObjectsThisFrame = 0;
 		s_timeInClosestObjectsThisFrame = 0;
 	}
-	++s_countInClosestObjects;
-	++s_countInClosestObjectsThisFrame;
+	if (isMeasured)
+	{
+		++s_countInClosestObjects;
+		++s_countInClosestObjectsThisFrame;
+	}
 
 	Int64 startTime64;
 	GetPrecisionTimer(&startTime64);
 #endif
 
-#ifdef RTS_DEBUG
-	static Int theEntrancyCount = 0;
-	DEBUG_ASSERTCRASH(theEntrancyCount == 0, ("sorry, this routine is not reentrant"));
-	++theEntrancyCount;
-#endif
-
 	DEBUG_ASSERTCRASH((obj==nullptr) != (pos == nullptr), ("either obj or pos must be null"));
+
+	const Bool isChecked = SearchCheck::isEnabled() && !ReadOnlySimulation::isActive();
+	Object *expectedObj = nullptr;
+	Real expectedDist = 0.0f;
+	SimpleObjectIterator *expectedIter = isChecked && iterArg ? newInstance(SimpleObjectIterator) : nullptr;
+	if (isChecked)
+	{
+		SearchCheck::beginReadOnlySearch();
+		expectedObj = getClosestObjects(obj, pos, maxDist, dc, filters, expectedIter, &expectedDist, nullptr);
+		SearchCheck::endReadOnlySearch();
+	}
 
 	DistCalcProc distProc = theDistCalcProcs[dc];
 
@@ -3350,8 +3470,10 @@ Object *PartitionManager::getClosestObjects(
 
 	Bool foundAny = false;
 
-	static Int theIterFlag = 1;	// nonzero, thanks
-	++theIterFlag;
+	SearchMarks &searchMarks = TheSearchMarks[JobSystemClass::Get_Thread_Index()];
+	searchMarks.beginSearch();
+	UnsignedInt searchNumber = searchMarks.getSearchNumber();
+	UnsignedInt *const marks = searchMarks.getMarks();
 
 	/*
 		m_radiusVec[curRadius] contains a list of the cells (foo) that could
@@ -3379,16 +3501,23 @@ Object *PartitionManager::getClosestObjects(
 
 				// since an object can exist in multiple COIs, we use this to avoid processing
 				// the same one more than once.
-				if (thisMod->friend_getDoneFlag() == theIterFlag)
+				UnsignedInt &mark = marks[thisMod->friend_getSearchIndex()];
+				if (mark == searchNumber)
 					continue;
-				thisMod->friend_setDoneFlag(theIterFlag);
+				mark = searchNumber;
 
 				Real thisDistSqr;
 				Coord3D distVec;
 				if (!(*distProc)(objPos, objToUse, thisObj->getPosition(), thisObj, thisDistSqr, distVec, closestDistSqr))
 					continue;
 
-				if (!filtersAllow(filters, thisObj))
+				const Bool isAllowed = filtersAllow(filters, thisObj);
+
+				// A filter can start another search. This one then continues with the marks of the other one. That is not
+				// intended, but the simulation depends on it.
+				searchNumber = searchMarks.getSearchNumber();
+
+				if (!isAllowed)
 					continue;
 
 				// ok, this is within the range, and the filters allow it.
@@ -3433,8 +3562,10 @@ Object *PartitionManager::getClosestObjects(
 
 	Bool foundAny = false;
 
-	static Int theIterFlag = 1;	// nonzero, thanks
-	++theIterFlag;
+	SearchMarks &searchMarks = TheSearchMarks[JobSystemClass::Get_Thread_Index()];
+	searchMarks.beginSearch();
+	UnsignedInt searchNumber = searchMarks.getSearchNumber();
+	UnsignedInt *const marks = searchMarks.getMarks();
 
 	PartitionCell *thisCell;
 	while ((thisCell = iter.nextNonEmpty()) != nullptr)
@@ -3452,10 +3583,10 @@ Object *PartitionManager::getClosestObjects(
 			if (thisObj == obj)
 				continue;
 
-			if (thisMod->friend_getDoneFlag() == theIterFlag)
+			UnsignedInt &mark = marks[thisMod->friend_getSearchIndex()];
+			if (mark == searchNumber)
 				continue;
-
-			thisMod->friend_setDoneFlag(theIterFlag);
+			mark = searchNumber;
 
 			// hmm, ok, calc the distance.
 			Real thisDistSqr;
@@ -3464,7 +3595,9 @@ Object *PartitionManager::getClosestObjects(
 				continue;
 
 			// check the filters now
-			if (!filtersAllow(filters, thisObj))
+			const Bool isAllowed = filtersAllow(filters, thisObj);
+			searchNumber = searchMarks.getSearchNumber();
+			if (!isAllowed)
 				continue;
 
 			// ok, guess this is a winner!
@@ -3503,15 +3636,22 @@ Object *PartitionManager::getClosestObjects(
 		*closestDistArg = (Real)WWMath::Sqrtf(closestDistSqr);
 	}
 
-#ifdef RTS_DEBUG
-	--theEntrancyCount;
-#endif
+	if (isChecked)
+	{
+		SearchCheck::compareSearch(expectedObj, expectedDist, expectedIter,
+			closestObj, (Real)WWMath::Sqrtf(closestDistSqr), iterArg);
+		deleteInstance(expectedIter);
+	}
+
 #ifdef DUMP_PERF_STATS
 	Int64 endTime64;
 	GetPrecisionTimer(&endTime64);
 	Int64 delta = (endTime64 - startTime64);
-	s_timeInClosestObjects += delta;
-	s_timeInClosestObjectsThisFrame += delta;
+	if (isMeasured)
+	{
+		s_timeInClosestObjects += delta;
+		s_timeInClosestObjectsThisFrame += delta;
+	}
 #endif
 
 	return closestObj;	// might be null...

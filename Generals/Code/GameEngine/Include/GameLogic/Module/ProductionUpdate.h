@@ -129,7 +129,7 @@ public:
 	UnsignedInt										m_doorClosingTime;							///< in frames, time it takes to close the door
 	UnsignedInt										m_constructionCompleteDuration; ///< in frames, how long we state in "construction complete" condition after making something
 	std::vector<QuantityModifier>	m_quantityModifiers;						///< Quantity modifiers modify the number of specified object to created whenever produced.
-  Int														m_maxQueueEntries;							///< max things that can be queued at once.
+  Int														m_maxQueueEntries;							///< max things that can be queued at once. Uses the limit of the game when it is not set.
 	DisabledMaskType							m_disabledTypesToProcess;
 
 	ProductionUpdateModuleData();
@@ -149,6 +149,7 @@ public:
 
 	virtual CanMakeType canQueueCreateUnit( const ThingTemplate *unitType ) const = 0;
 	virtual CanMakeType canQueueUpgrade( const UpgradeTemplate *upgrade ) const = 0;
+	virtual Bool isQueueFull() const = 0;
 
 	virtual ProductionID requestUniqueUnitID() = 0;
 
@@ -202,6 +203,7 @@ public:
 
 	virtual CanMakeType canQueueCreateUnit( const ThingTemplate *unitType ) const override;
 	virtual CanMakeType canQueueUpgrade( const UpgradeTemplate *upgrade ) const override;
+	virtual Bool isQueueFull() const override;								///< is there no space for another entry in the production queue
 
 	/** this method is used to request a unique ID to assign to the production of a single
 	unit.  It is unique to all units that can be created from this source object, but is

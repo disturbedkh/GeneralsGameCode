@@ -29,10 +29,13 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/GameEngine.h"
+#include "Common/Player.h"
+#include "Common/PlayerList.h"
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/View.h"
+#include "GameNetwork/NetworkInterface.h"
 #include <Utility/algorithm_adapter.h>
 
 UnsignedInt View::m_idNext = 1;
@@ -127,6 +130,12 @@ View *View::prependViewToList( View *list )
 
 void View::zoom( Real height )
 {
+	// Take larger steps above the default height, because a step is less noticeable from further away.
+	if (m_maxHeightAboveGround > 0.0f)
+	{
+		height *= std::max(1.0f, getHeightAboveGround() / m_maxHeightAboveGround);
+	}
+
 	setHeightAboveGround(getHeightAboveGround() + height);
 }
 
@@ -198,12 +207,28 @@ void View::setPitchToDefault()
 	m_pitch = m_defaultPitch;
 }
 
+// The max height above ground remains the reference for the default view, for the scripted camera and
+// for the camera in replays. Only the zoom of the user goes beyond it.
+Real View::getUserMaxHeightAboveGround() const
+{
+	// A larger view is an advantage, so all players of a network game keep the same limit.
+	if (TheNetwork != nullptr)
+	{
+		const Player *localPlayer = ThePlayerList != nullptr ? ThePlayerList->getLocalPlayer() : nullptr;
+
+		if (localPlayer != nullptr && localPlayer->isPlayerActive())
+			return m_maxHeightAboveGround;
+	}
+
+	return m_maxHeightAboveGround * TheGlobalData->m_cameraZoomOutLimit;
+}
+
 void View::setHeightAboveGround(Real z)
 {
 	// if our zoom is limited, we will stay within a predefined distance from the terrain
 	if( m_zoomLimited )
 	{
-		m_heightAboveGround = clampLowFirst(z, m_minHeightAboveGround, m_maxHeightAboveGround);
+		m_heightAboveGround = clampLowFirst(z, m_minHeightAboveGround, getUserMaxHeightAboveGround());
 	}
 	else
 	{

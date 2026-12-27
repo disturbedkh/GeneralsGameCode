@@ -35,6 +35,7 @@
 #include "Common/AudioAffect.h"
 #include "Common/AudioSettings.h"
 #include "Common/GameAudio.h"
+#include "Common/FrameRateLimit.h"
 #include "Common/GameEngine.h"
 #include "Common/OptionPreferences.h"
 #include "Common/GameLOD.h"
@@ -102,6 +103,9 @@ static GameWindow *   comboBoxDetail        = nullptr;
 
 static NameKeyType		checkAlternateMouseID	= NAMEKEY_INVALID;
 static GameWindow *		checkAlternateMouse		= nullptr;
+
+static GameWindow *		checkDeselectBuilder		= nullptr;
+static GameWindow *		checkSelectNextBuilder	= nullptr;
 
 static NameKeyType		sliderScrollSpeedID	= NAMEKEY_INVALID;
 static GameWindow *		sliderScrollSpeed		= nullptr;
@@ -255,6 +259,8 @@ static void setDefaults()
 	//-------------------------------------------------------------------------------------------------
 	// Mouse Mode
 	GadgetCheckBoxSetChecked(checkAlternateMouse, FALSE);
+	GadgetCheckBoxSetChecked(checkDeselectBuilder, TRUE);
+	GadgetCheckBoxSetChecked(checkSelectNextBuilder, TRUE);
 
 	//-------------------------------------------------------------------------------------------------
 //	// scroll speed val
@@ -551,6 +557,12 @@ static void saveOptions()
 	TheWritableGlobalData->m_useAlternateMouse = GadgetCheckBoxIsChecked(checkAlternateMouse);
 	(*pref)["UseAlternateMouse"] = TheWritableGlobalData->m_useAlternateMouse ? "yes" : "no";
 
+	TheWritableGlobalData->m_deselectBuilderAfterOrder = GadgetCheckBoxIsChecked(checkDeselectBuilder);
+	(*pref)["DeselectBuilderAfterOrder"] = TheWritableGlobalData->m_deselectBuilderAfterOrder ? "yes" : "no";
+
+	TheWritableGlobalData->m_selectNextBuilderAfterOrder = GadgetCheckBoxIsChecked(checkSelectNextBuilder);
+	(*pref)["SelectNextBuilderAfterOrder"] = TheWritableGlobalData->m_selectNextBuilderAfterOrder ? "yes" : "no";
+
 	// TheSuperHackers @todo Add check box ?
 	{
 		Bool useRightMouseScrollWithAlternateMouse = pref->getRightMouseScrollWithAlternateMouseEnabled();
@@ -813,6 +825,39 @@ static void saveOptions()
 	}
 
 	//-------------------------------------------------------------------------------------------------
+	// Set Camera Zoom Out Limit
+	{
+		Int percent = pref->getCameraZoomOutLimit();
+		AsciiString prefString;
+		prefString.format("%d", percent);
+		(*pref)["CameraZoomOutLimit"] = prefString;
+		TheWritableGlobalData->m_cameraZoomOutLimit = percent / 100.0f;
+	}
+
+	// Set Production Queue Limit
+	{
+		Int limit = pref->getProductionQueueLimit();
+		AsciiString prefString;
+		prefString.format("%d", limit);
+		(*pref)["ProductionQueueLimit"] = prefString;
+		TheWritableGlobalData->m_productionQueueLimit = limit;
+	}
+
+	// Set Render FPS Limit
+	{
+		const Int fps = pref->getRenderFpsLimit();
+		AsciiString prefString;
+		if (fps == RenderFpsSetting_Auto)
+			prefString = "auto";
+		else if (fps == RenderFpsPreset::UncappedFpsValue)
+			prefString = "unlimited";
+		else
+			prefString.format("%d", fps);
+		(*pref)["RenderFpsLimit"] = prefString;
+		TheWritableGlobalData->m_renderFpsLimit = fps;
+	}
+
+	//-------------------------------------------------------------------------------------------------
 	// Set JPEG screenshot quality
 	{
 		Int quality = pref->getJpegQuality();
@@ -898,6 +943,31 @@ static void cancelAdvancedOptions()
 	WinAdvancedDisplay->winHide(TRUE);
 }
 
+// TheSuperHackers @feature 27/12/2026 Adds the options for builders to the control options.
+static void createBuilderCheckBoxes()
+{
+	checkDeselectBuilder = GadgetCheckBoxCreateLike(checkAlternateMouse, "OptionsMenu.wnd:CheckDeselectBuilder",
+		TheGameText->FETCH_OR_SUBSTITUTE("GUI:DeselectBuilder", L"Deselect Builder"),
+		TheGameText->FETCH_OR_SUBSTITUTE("TOOLTIP:DeselectBuilder", L"Deselects a builder after you have ordered it to build, so that a stray click cannot send it elsewhere."));
+	checkSelectNextBuilder = GadgetCheckBoxCreateLike(checkAlternateMouse, "OptionsMenu.wnd:CheckSelectNextBuilder",
+		TheGameText->FETCH_OR_SUBSTITUTE("GUI:SelectNextBuilder", L"Next Idle Builder"),
+		TheGameText->FETCH_OR_SUBSTITUTE("TOOLTIP:SelectNextBuilder", L"Selects the closest idle builder after you have ordered one to build."));
+
+	GadgetCheckBoxFitToText(checkAlternateMouse);
+	GadgetCheckBoxFitToText(checkDeselectBuilder);
+	GadgetCheckBoxFitToText(checkSelectNextBuilder);
+
+	// Both fit next to the option for the mouse.
+	Int x, y, width, height;
+	checkAlternateMouse->winGetPosition(&x, &y);
+	checkAlternateMouse->winGetSize(&width, &height);
+	x += width + height;
+	checkDeselectBuilder->winSetPosition(x, y);
+	checkDeselectBuilder->winGetSize(&width, &height);
+	x += width + height;
+	checkSelectNextBuilder->winSetPosition(x, y);
+}
+
 // TheSuperHackers @tweak Now prints additional version information in the version label.
 static void initLabelVersion()
 {
@@ -940,6 +1010,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 	comboBoxOnlineIP			 = TheWindowManager->winGetWindowFromId( nullptr,  comboBoxOnlineIPID);
 	checkAlternateMouseID  = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:CheckAlternateMouse" );
 	checkAlternateMouse	   = TheWindowManager->winGetWindowFromId( nullptr, checkAlternateMouseID);
+	createBuilderCheckBoxes();
 	sliderScrollSpeedID	   = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:SliderScrollSpeed" );
 	sliderScrollSpeed		   = TheWindowManager->winGetWindowFromId( nullptr,  sliderScrollSpeedID);
 	comboBoxAntiAliasingID = TheNameKeyGenerator->nameToKey( "OptionsMenu.wnd:ComboBoxAntiAliasing" );
@@ -1335,6 +1406,8 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 
  	// set the mouse mode
  	GadgetCheckBoxSetChecked(checkAlternateMouse, TheGlobalData->m_useAlternateMouse);
+	GadgetCheckBoxSetChecked(checkDeselectBuilder, TheGlobalData->m_deselectBuilderAfterOrder);
+	GadgetCheckBoxSetChecked(checkSelectNextBuilder, TheGlobalData->m_selectNextBuilderAfterOrder);
 
 	// set scroll speed slider
 	// TheSuperHackers @tweak xezon 11/07/2025 No longer sets the slider position if the user setting

@@ -42,6 +42,7 @@
 #include "W3DDevice/GameClient/Module/W3DRopeDraw.h"
 #include "WW3D2/line3d.h"
 #include "W3DDevice/GameClient/W3DScene.h"
+#include "Common/FramePacer.h"
 #include "Common/GameState.h"
 
 #include <Utility/algorithm_adapter.h>
@@ -203,12 +204,13 @@ void W3DRopeDraw::doDrawModule(const Matrix3D* transformMtx)
 		}
 	}
 
-	m_curWobblePhase += m_wobbleRate;
+	const Real timeScale = TheFramePacer->getActualLogicTimeScaleOverFpsRatio();
+	m_curWobblePhase += m_wobbleRate * timeScale;
 	if (m_curWobblePhase > 2*PI)
 		m_curWobblePhase -= 2*PI;
 
-	m_curZOffset += m_curSpeed;
-	m_curSpeed += m_accel;
+	m_curZOffset += m_curSpeed * timeScale;
+	m_curSpeed += m_accel * timeScale;
 	if (m_curSpeed > m_maxSpeed)
 		m_curSpeed = m_maxSpeed;
 	else if (m_curSpeed < -m_maxSpeed)

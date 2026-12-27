@@ -32,6 +32,7 @@
 #include <windows.h>
 
 #include "Win32Device/Common/Win32GameEngine.h"
+#include "Common/Diagnostic/DiagnosticLog.h"
 #include "Common/PerfTimer.h"
 #include "GameClient/GameText.h"
 
@@ -90,6 +91,8 @@ void Win32GameEngine::update()
 
 	// call the engine normal update
 	GameEngine::update();
+
+	DiagnosticLog::updateAddressSpaceUse();
 
 	extern HWND ApplicationHWnd;
 	if (ApplicationHWnd && ::IsIconic(ApplicationHWnd)) {

@@ -44,6 +44,7 @@
 #include "Common/PlayerList.h"
 #include "Common/Team.h"
 #include "Lib/trig.h"
+#include "GameLogic/ReadOnlySimulation.h"
 #include "GameLogic/TerrainLogic.h"
 
 
@@ -108,6 +109,7 @@ const Coord3D* Thing::getUnitDirectionVector2D() const
 	//USE_PERF_TIMER(ThingMatrixStuff)
 	if (!(m_cacheFlags & VALID_DIRVECTOR))
 	{
+		DEBUG_ASSERTCRASH(!ReadOnlySimulation::isActive(), ("ask for a copy of the direction vector instead"));
 		Real angle = getOrientation();
 		m_cachedDirVector.x = Cos( angle );
 		m_cachedDirVector.y = Sin( angle );
@@ -121,6 +123,15 @@ const Coord3D* Thing::getUnitDirectionVector2D() const
 //=============================================================================
 void Thing::getUnitDirectionVector2D(Coord3D& dir) const
 {
+	if (!(m_cacheFlags & VALID_DIRVECTOR) && ReadOnlySimulation::isActive())
+	{
+		const Real angle = getOrientation();
+		dir.x = Cos( angle );
+		dir.y = Sin( angle );
+		dir.z = 0;
+		return;
+	}
+
 	dir = *getUnitDirectionVector2D();
 }
 
@@ -304,6 +315,9 @@ Real Thing::getHeightAboveTerrain() const
 {
 	if (!(m_cacheFlags & VALID_ALTITUDE_TERRAIN))
 	{
+		if (ReadOnlySimulation::isActive())
+			return calculateHeightAboveTerrain();
+
 		m_cachedAltitudeAboveTerrain = calculateHeightAboveTerrain();
 		m_cacheFlags |= VALID_ALTITUDE_TERRAIN;
 	}
@@ -318,6 +332,9 @@ Real Thing::getHeightAboveTerrainOrWater() const
 	{
 		const Coord3D* pos = getPosition();
 		Real waterZ;
+		if (ReadOnlySimulation::isActive())
+			return TheTerrainLogic->isUnderwater(pos->x, pos->y, &waterZ) ? pos->z - waterZ : getHeightAboveTerrain();
+
 		if (TheTerrainLogic->isUnderwater(pos->x, pos->y, &waterZ))
 		{
 			m_cachedAltitudeAboveTerrainOrWater = pos->z - waterZ;

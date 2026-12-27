@@ -3247,6 +3247,8 @@ void ControlBar::updateRadarAttackGlow ()
 {
 	if(!m_radarAttackGlowOn || !m_radarAttackGlowWindow)
 		return;
+	if(!TheFramePacer->hasBaseFrameElapsed())
+		return;
 	m_remainingRadarAttackGlowFrames--;
 	if(m_remainingRadarAttackGlowFrames <= 0)
 	{

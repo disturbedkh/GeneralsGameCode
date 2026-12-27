@@ -27,6 +27,13 @@ if(MSVC)
     target_link_options(g_generals PRIVATE "/NODEFAULTLIB:libci.lib")
 endif()
 
+# TheSuperHackers @feature disturbedkh 25/12/2026 Let the 32-bit game use up to 4 GB of address space on 64-bit Windows instead of 2 GB.
+if(MSVC)
+    target_link_options(g_generals PRIVATE "/LARGEADDRESSAWARE")
+elseif(MINGW)
+    target_link_options(g_generals PRIVATE "-Wl,--large-address-aware")
+endif()
+
 target_include_directories(g_generals PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_BINARY_DIR}/Code/Libraries

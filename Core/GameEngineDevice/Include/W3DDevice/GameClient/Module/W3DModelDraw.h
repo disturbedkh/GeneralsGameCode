@@ -494,7 +494,17 @@ private:
 	UnsignedInt										m_nextStateAnimLoopDuration;
 	Int														m_hexColor;
 	Int														m_whichAnimInCurState;						///< the index of the currently playing anim in cur state (if any)
+	struct TurretRenderAngles
+	{
+		Real prevAngle;		///< of the previous logic frame
+		Real angle;				///< of the current logic frame
+		Real prevPitch;
+		Real pitch;
+	};
+
 	WeaponRecoilInfoVec						m_weaponRecoilInfoVec[WEAPONSLOT_COUNT];
+	TurretRenderAngles						m_turretRenderAngles[MAX_TURRETS];	///< interpolated for rendering
+	UnsignedInt										m_turretRenderFrame;								///< logic frame that the turret angles were last taken from
 	Bool													m_needRecalcBoneParticleSystems;
 	Bool													m_fullyObscuredByShroud;
 	Bool													m_shadowEnabled;	///< cached state of shadow.  Used to determine if shadows should be enabled via options screen.

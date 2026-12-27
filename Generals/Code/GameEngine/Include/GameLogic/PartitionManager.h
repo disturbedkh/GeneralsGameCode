@@ -393,7 +393,7 @@ private:
 	Int													m_coiArrayCount;					///< number of COIs allocated (may be more than are in use)
 	Int													m_coiInUseCount;					///< number of COIs that are actually in use
 	CellAndObjectIntersection		*m_coiArray;							///< The array of COIs
-	Int													m_doneFlag;
+	Int													m_searchIndex;						///< small number that no other module has at the same time. searches remember seen modules with it.
 	DirtyStatus									m_dirtyStatus;
 	ObjectShroudStatus					m_shroudedness[MAX_PLAYER_COUNT];
 	ObjectShroudStatus					m_shroudednessPrevious[MAX_PLAYER_COUNT];	///<previous frames value of m_shroudedness
@@ -422,6 +422,9 @@ private:
 		free the array of COIs (m_coiArray) for this module (if any).
 	*/
 	void freeCoiArray();
+
+	/// tells how a player sees this if fog or shroud covers all of it.
+	ObjectShroudStatus calcFoggedStatus(Int playerIndex) const;
 
 	/**
 			marks self as touching no cells. (and any previous cells as not touching self!)
@@ -518,6 +521,7 @@ public:
 	void invalidateShroudedStatusForAllPlayers();
 
 	ObjectShroudStatus getShroudedStatus(Int playerIndex);
+	ObjectShroudStatus peekShroudedStatus(Int playerIndex) const;	///< same as getShroudedStatus, but leaves everything as it is
 
 	Int wasSeenByAnyPlayers() const	///<check if a player in the game has seen the object but is now looking at fogged version.
 	{
@@ -553,10 +557,7 @@ public:
 	Int friend_getCoiInUseCount() { return m_coiInUseCount; } ///< this is only for use by PartitionManager
 	Bool friend_collidesWith(const PartitionData *that, CollideLocAndNormal *cinfo) const { return collidesWith(that, cinfo); }	///< this is only for use by PartitionContactList
 
-	// these are only for use by getClosestObjects.
-	// (note, if we ever use other bits in this, smarten this up...)
-	Int friend_getDoneFlag() { return m_doneFlag; }
-	void friend_setDoneFlag(Int i) { m_doneFlag = i; }
+	Int friend_getSearchIndex() const { return m_searchIndex; }	///< this is only for use by getClosestObjects
 
 	Bool isInListDirtyModules(PartitionData* const* pListHead) const
 	{

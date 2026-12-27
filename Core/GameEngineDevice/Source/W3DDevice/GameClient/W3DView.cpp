@@ -630,7 +630,7 @@ Bool W3DView::isWithinCameraAreaConstraints() const
 Bool W3DView::isWithinCameraHeightConstraints() const
 {
 	const Bool isAboveMinHeight = m_currentHeightAboveGround >= m_minHeightAboveGround;
-	const Bool isBelowMaxHeight = m_currentHeightAboveGround <= m_maxHeightAboveGround;
+	const Bool isBelowMaxHeight = m_currentHeightAboveGround <= getUserMaxHeightAboveGround();
 	return isAboveMinHeight && (isBelowMaxHeight || !TheGlobalData->m_enforceMaxCameraHeight);
 }
 
@@ -1367,6 +1367,18 @@ void W3DView::stepView()
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+// Converts a factor that moves a value towards its target once per frame at the base frame rate, so that it
+// gets there in the same time at any frame rate.
+//-------------------------------------------------------------------------------------------------
+static Real scaleBlendFactor(Real factor, Real fpsRatio)
+{
+	if (factor <= 0.0f || factor >= 1.0f)
+		return factor;
+
+	return 1.0f - powf(1.0f - factor, fpsRatio);
+}
+
 //DECLARE_PERF_TIMER(W3DView_updateView)
 void W3DView::update()
 {
@@ -1392,6 +1404,7 @@ void W3DView::update()
 	}
 
 	static Real followFactor = -1;
+	const Real fpsRatio = TheFramePacer->getBaseOverUpdateFpsRatio();
 	ObjectID cameraLock = getCameraLock();
 	if (cameraLock == INVALID_ID)
 	{
@@ -1431,7 +1444,7 @@ void W3DView::update()
 			if (followFactor<0) {
 				followFactor = 0.05f;
 			} else {
-				followFactor += 0.05f;
+				followFactor += 0.05f * fpsRatio;
 				if (followFactor>1.0f) followFactor = 1.0f;
 			}
 			if (getCameraLockDrawable() != nullptr)
@@ -1467,7 +1480,7 @@ void W3DView::update()
 
 						Vector3 tranDiff = (camtran - prevCamTran);	//vector old position to new position.
 
-						camtran = prevCamTran + tranDiff * 0.1f;	//slowly move camera to new position.
+						camtran = prevCamTran + tranDiff * scaleBlendFactor(0.1f, fpsRatio);	//slowly move camera to new position.
 
 						Matrix3D camXForm;
 						camXForm.Look_At(camtran,objPos,0);
@@ -1478,6 +1491,11 @@ void W3DView::update()
 			}
 			else
 			{	Coord3D objpos = *cameraLockObj->getPosition();
+				if (Drawable *drawable = cameraLockObj->getDrawable())
+				{
+					// Follow what is seen on the screen. The object itself moves in larger steps.
+					objpos = drawable->getRenderPosition();
+				}
 				Coord3D curpos = getPosition();
 				// don't "snap" directly to the pos, but move there smoothly.
 				Real snapThreshSqr = sqr(TheGlobalData->m_partitionCellSize);
@@ -1501,13 +1519,14 @@ void W3DView::update()
 							Real ratio = 1.0f - snapThreshSqr/curDistSqr;
 
 							// move halfway there.
-							curpos.x += dx*ratio*0.5f;
-							curpos.y += dy*ratio*0.5f;
+							const Real blend = scaleBlendFactor(0.5f, fpsRatio);
+							curpos.x += dx*ratio*blend;
+							curpos.y += dy*ratio*blend;
 						}
 						else
 						{
 							// we're inside our 'play' tolerance.  Move slowly to the obj
-							Real ratio = 0.01f * m_lockDist;
+							Real ratio = scaleBlendFactor(0.01f * m_lockDist, fpsRatio);
 							Real dx = objpos.x-curpos.x;
 							Real dy = objpos.y-curpos.y;
 							curpos.x += dx*ratio;
@@ -1516,8 +1535,9 @@ void W3DView::update()
 					}
 					else
 					{
-						curpos.x += dx*followFactor;
-						curpos.y += dy*followFactor;
+						const Real blend = scaleBlendFactor(followFactor, fpsRatio);
+						curpos.x += dx*blend;
+						curpos.y += dy*blend;
 					}
 				}
 				if (!(TheScriptEngine->isTimeFrozenDebug() || TheScriptEngine->isTimeFrozenScript()) && !TheGameLogic->isGamePaused()) {
@@ -1544,7 +1564,7 @@ void W3DView::update()
 							normAngle(oldZRot);
 							Real diffRot = idealZRot - oldZRot;
 							normAngle(diffRot);
-							View::setAngle(m_angle + diffRot * 0.1f);
+							View::setAngle(m_angle + diffRot * scaleBlendFactor(0.1f, fpsRatio));
 						}
 					}
 				}
@@ -3716,50 +3736,37 @@ void W3DView::Add_Camera_Shake (const Coord3D & position,float radius,float dura
 	CameraShakerSystem.Add_Camera_Shake(vpos,radius,duration,power);
 }
 
-bool W3DView::getDesiredTerrainDrawSize(ICoord2D &dimensions) const
+ICoord2D W3DView::getDesiredTerrainDrawSize() const
 {
-	if (TheGlobalData && TheGlobalData->m_drawEntireTerrain)
-	{
-		DEBUG_ASSERTCRASH(TheTerrainRenderObject != nullptr, ("TheTerrainRenderObject is null"));
-
-		if (const WorldHeightMap *heightMap = TheTerrainRenderObject->getMap())
-		{
-			dimensions.x = heightMap->getXExtent();
-			dimensions.y = heightMap->getYExtent();
-			return true;
-		}
-
-		return false;
-	}
-
 	const Real cameraPitch = asin(fabs(m_3DCamera->Get_Forward_Dir().Z));
 
-	if (cameraPitch > ViewDefaultLowPitchRadians || !m_isUserControlled)
-	{
-		// TheSuperHackers @info The scripted camera always uses the regular draw sizes
-		// and uses terrain oversize if it needs to enlarge.
-		dimensions.x = WorldHeightMap::NORMAL_DRAW_WIDTH;
-		dimensions.y = WorldHeightMap::NORMAL_DRAW_HEIGHT;
-		return true;
-	}
+	// TheSuperHackers @tweak stephanmeesters 18/12/2026 The terrain draw window grows with the maximum camera height.
+	constexpr const Real NormalDrawMaxCameraHeight = 400.0f;
+	const Real maxCameraHeight = std::max(TheGlobalData->m_maxCameraHeight, getUserMaxHeightAboveGround());
+	Real scale = std::max(1.0f, maxCameraHeight / NormalDrawMaxCameraHeight);
 
 	// TheSuperHackers @tweak xezon 31/12/2025 Increases visible terrain area when lowering the camera pitch.
 	// Note: The default camera pitch in Generals was 37.5, which we prefer to keep the normal draw size for.
-	dimensions.x = WorldHeightMap::LOW_ANGLE_DRAW_WIDTH;
-	dimensions.y = WorldHeightMap::LOW_ANGLE_DRAW_HEIGHT;
-	return true;
+	// The scripted camera always uses the normal draw size and uses terrain oversize if it needs to enlarge.
+	if (cameraPitch <= ViewDefaultLowPitchRadians && m_isUserControlled)
+	{
+		scale *= 2.0f;
+	}
+
+	const Int blocks = (Int)ceilf((WorldHeightMap::NORMAL_DRAW_WIDTH - 1) / VERTEX_BUFFER_TILE_LENGTH * scale);
+
+	ICoord2D dimensions;
+	dimensions.x = 1 + blocks * VERTEX_BUFFER_TILE_LENGTH;
+	dimensions.y = dimensions.x;
+	return dimensions;
 }
 
 void W3DView::updateTerrain()
 {
 	DEBUG_ASSERTCRASH(TheTerrainRenderObject != nullptr, ("TheTerrainRenderObject is null"));
 
-	ICoord2D drawSize;
-
-	if (getDesiredTerrainDrawSize(drawSize))
-	{
-		TheTerrainRenderObject->setTerrainDrawSize(drawSize.x, drawSize.y);
-	}
+	ICoord2D drawSize = getDesiredTerrainDrawSize();
+	TheTerrainRenderObject->setTerrainDrawSize(drawSize.x, drawSize.y);
 
 	RefRenderObjListClass* lightlist = W3DDisplay::m_3DScene->getLightList();
 	RefRenderObjListIterator it(lightlist);

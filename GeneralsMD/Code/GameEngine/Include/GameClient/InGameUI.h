@@ -566,6 +566,9 @@ public:  // ********************************************************************
 	virtual void removeIdleWorker( Object *obj, Int playerNumber );
 	virtual void selectNextIdleWorker();
 	static std::vector<Object*> getUniqueIdleWorkers(const ObjectList& idleWorkers);
+	void releaseBuildersAfterOrder( const Coord3D &buildPos ); ///< Call after the selected builders were ordered to build something
+	Bool isDoubleClickIgnored() const { return m_ignoreDoubleClick; } ///< TRUE if a second click still belongs to the click that gave a build order
+	void setDoubleClickIgnored( Bool ignore ) { m_ignoreDoubleClick = ignore; }
 
 	virtual void recreateControlBar();
 	virtual void refreshCustomUiResources();
@@ -592,6 +595,8 @@ public:  // ********************************************************************
 private:
 	virtual Int getIdleWorkerCount();
 	virtual Object *findIdleWorker( Object *obj);
+	Object *findNextIdleBuilder( const ThingTemplate *preferredTemplate, const Coord3D &pos );
+	Bool wasBuilderOrderedRecently( ObjectID id ) const;
 	virtual void showIdleWorkerLayout();
 	virtual void hideIdleWorkerLayout();
 	virtual void updateIdleWorker();
@@ -981,6 +986,15 @@ protected:
 	ObjectList									m_idleWorkers[MAX_PLAYER_COUNT];
 	GameWindow *								m_idleWorkerWin;
 	Int													m_currentIdleWorkerDisplay;
+
+	// TheSuperHackers @feature Builders that have a build order, but may still be listed as idle until it is carried out.
+	struct OrderedBuilder
+	{
+		ObjectID id;
+		UnsignedInt frame;
+	};
+	std::vector<OrderedBuilder>	m_orderedBuilders;
+	Bool												m_ignoreDoubleClick;
 
 	DrawableID									m_soloNexusSelectedDrawableID;  ///< The drawable of the nexus, if only one angry mob is selected, otherwise, null
 

@@ -27,6 +27,9 @@
 
 #include "Common/CommandLine.h"
 #include "Common/CRCDebug.h"
+#include "Common/Diagnostic/SearchCheck.h"
+#include "GameLogic/Pathfinder/PathfindBackground.h"
+#include "Common/Diagnostic/SimulationTrace.h"
 #include "Common/FileSystem.h"
 #include "Common/version.h"
 #include "Common/WorkingDirectory.h"
@@ -440,6 +443,66 @@ Int parseReplay(char *args[], int num)
 		rts::ClientInstance::setMultiInstance(TRUE);
 		rts::ClientInstance::skipPrimaryInstance();
 
+		return 2;
+	}
+	return 1;
+}
+
+Int parseJobThreads(char *args[], int num)
+{
+	if (num > 1)
+	{
+		TheWritableGlobalData->m_jobThreads = atoi(args[1]);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSimulationTrace(char *args[], int num)
+{
+	if (num > 1)
+	{
+		SimulationTrace::setFileName(args[1]);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSimulationTraceDetail(char *args[], int num)
+{
+	if (num > 1)
+	{
+		SimulationTrace::setDetailFrame(atoi(args[1]));
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSimulationTraceFrames(char *args[], int num)
+{
+	if (num > 1)
+	{
+		SimulationTrace::setFrameCount(atoi(args[1]));
+		return 2;
+	}
+	return 1;
+}
+
+Int parsePathfindCheck(char *args[], int num)
+{
+	if (num > 1)
+	{
+		PathfindBackground::setCheckFileName(args[1]);
+		return 2;
+	}
+	return 1;
+}
+
+Int parseSearchCheck(char *args[], int num)
+{
+	if (num > 1)
+	{
+		SearchCheck::setFileName(args[1]);
 		return 2;
 	}
 	return 1;
@@ -1290,6 +1353,26 @@ static CommandLineParam paramsForStartup[] =
 	// (If you have 4 cores, call it with -jobs 4)
 	// If you do not call this, all replays will be simulated in sequence in the same process.
 	{ "-jobs", parseJobs },
+
+	// TheSuperHackers @feature disturbedkh 25/12/2026
+	// Check that searches for objects do not change the simulation and find the same in all threads at once. Differences
+	// and statistics are written to the given file. This makes the game slower.
+	{ "-searchCheck", parseSearchCheck },
+	{ "-pathfindCheck", parsePathfindCheck },
+
+	// TheSuperHackers @feature disturbedkh 25/12/2026
+	// Write checksums of the simulation to the given file after every logic frame. Combine it with -replay to find out
+	// whether two versions or settings of the game simulate exactly the same.
+	{ "-simulationTrace", parseSimulationTrace },
+	// Also write the checksum of every object after this logic frame.
+	{ "-simulationTraceDetail", parseSimulationTraceDetail },
+	// End the replay after this many logic frames.
+	{ "-simulationTraceFrames", parseSimulationTraceFrames },
+
+	// TheSuperHackers @feature disturbedkh 25/12/2026
+	// Spread work inside the game over 1..N threads. (1 does everything in the main thread.)
+	// If you do not call this, one thread per physical processor core is used.
+	{ "-jobThreads", parseJobThreads },
 
 	// TheSuperHackers @feature CryoTheRenegade 14/08/2026
 	// Use the current working directory as provided by the OS, or an explicit path.
