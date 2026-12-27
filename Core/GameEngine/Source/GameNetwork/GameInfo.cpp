@@ -326,6 +326,7 @@ void GameInfo::reset()
 	m_mapSize = 0;
   m_superweaponRestriction = 0;
   m_startingCash = TheGlobalData->m_defaultStartingCash;
+	m_productionQueueLimit = DefaultProductionQueueLimit;
 
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
@@ -981,6 +982,14 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 		game.getStartingCash().countMoney(), game.oldFactionsOnly() ? 'Y' : 'N' );
 #endif
 
+	// Is written only when it differs from the original game, which does not accept a string with an unknown setting.
+	if (game.getProductionQueueLimit() != GameInfo::DefaultProductionQueueLimit)
+	{
+		AsciiString str;
+		str.format("QL=%d;", game.getProductionQueueLimit());
+		optionsString.concat(str);
+	}
+
 	//add player info for each slot
 	optionsString.concat(slotListID);
 	optionsString.concat('=');
@@ -1105,6 +1114,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Int useStats = TRUE;
   Money startingCash = TheGlobalData->m_defaultStartingCash;
   UnsignedShort restriction = 0; // Always the default
+	Int productionQueueLimit = GameInfo::DefaultProductionQueueLimit;
 
 	Bool sawMap = FALSE;
 	Bool sawMapCRC = FALSE;
@@ -1212,6 +1222,16 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
       restriction = (UnsignedShort)atoi(val.str());
       sawSuperweaponRestriction = TRUE;
     }
+		else if (key.compare("QL") == 0 )
+		{
+			productionQueueLimit = atoi(val.str());
+			if (productionQueueLimit < GameInfo::DefaultProductionQueueLimit || productionQueueLimit > GameInfo::MaxProductionQueueLimit)
+			{
+				optionsOk = FALSE;
+				DEBUG_LOG(("ParseAsciiStringToGameInfo - saw bogus production queue limit; quitting"));
+				break;
+			}
+		}
     else if (key.compare("SC") == 0 )
     {
       UnsignedInt startingCashAmount = strtoul( val.str(), nullptr, 10 );
@@ -1591,6 +1611,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		game->setUseStats(useStats);
 		game->setSuperweaponRestriction(restriction);
 		game->setStartingCash(startingCash);
+		game->setProductionQueueLimit(productionQueueLimit);
 		game->setOldFactionsOnly(oldFactionsOnly);
 
 		return true;
@@ -1737,6 +1758,12 @@ void SkirmishGameInfo::xfer( Xfer *xfer )
     m_superweaponRestriction = 0;
     m_startingCash = TheGlobalData->m_defaultStartingCash;
   }
+
+	// Is not saved, which keeps the save game compatible with the original game.
+	if ( xfer->getXferMode() == XFER_LOAD )
+	{
+		m_productionQueueLimit = TheGlobalData->m_productionQueueLimit;
+	}
 
 }
 

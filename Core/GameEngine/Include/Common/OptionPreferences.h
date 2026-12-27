@@ -132,4 +132,6 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
+
+	Int getProductionQueueLimit() const;
 };

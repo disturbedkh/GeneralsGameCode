@@ -202,6 +202,11 @@ public:
   inline const Money & getStartingCash() const;
   void setStartingCash( const Money & startingCash );
 
+	// The number of entries that players can queue in a production building. Is the same for all players and in the replay.
+	enum { DefaultProductionQueueLimit = 9, MaxProductionQueueLimit = 99 };
+	inline Int getProductionQueueLimit() const;
+	inline void setProductionQueueLimit( Int limit );
+
 	void setSlotPointer( Int index, GameSlot *slot );	///< Set the slot info pointer
 
 	void setLocalIP( UnsignedInt ip ) { m_localIP =ip; }	///< Set the local IP
@@ -249,6 +254,7 @@ protected:
 	Int m_useStats;
   Money         m_startingCash;
   UnsignedShort m_superweaponRestriction;
+	Int m_productionQueueLimit;
   Bool m_oldFactionsOnly; // Only USA, China, GLA -- not USA Air Force General, GLA Toxic General, et al
 };
 
@@ -269,6 +275,8 @@ Int					GameInfo::getUseStats() const             { return m_useStats; }
 void				GameInfo::setUseStats( Int useStats )           { m_useStats = useStats; }
 const Money&GameInfo::getStartingCash() const         { return m_startingCash; }
 UnsignedShort GameInfo::getSuperweaponRestriction() const { return m_superweaponRestriction; }
+Int					GameInfo::getProductionQueueLimit() const	{ return m_productionQueueLimit; }
+void				GameInfo::setProductionQueueLimit( Int limit )	{ m_productionQueueLimit = limit; }
 Bool        GameInfo::oldFactionsOnly() const           { return m_oldFactionsOnly; }
 void        GameInfo::setOldFactionsOnly( Bool oldFactionsOnly ) { m_oldFactionsOnly = oldFactionsOnly; }
 

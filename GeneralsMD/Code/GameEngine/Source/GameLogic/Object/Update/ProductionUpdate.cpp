@@ -55,6 +55,8 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/ScriptEngine.h"
 
+#include "GameNetwork/GameInfo.h"
+
 
 // PUBLIC /////////////////////////////////////////////////////////////////////////////////////////
 
@@ -105,7 +107,7 @@ ProductionUpdateModuleData::ProductionUpdateModuleData()
 	m_doorClosingTime = 0;
 	m_constructionCompleteDuration = 0;
 	m_quantityModifiers.clear();
-	m_maxQueueEntries = 9;
+	m_maxQueueEntries = -1;
 	m_disabledTypesToProcess = MAKE_DISABLED_MASK(DISABLED_HELD);
 }
 
@@ -223,9 +225,26 @@ ProductionUpdate::~ProductionUpdate()
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+Bool ProductionUpdate::isQueueFull() const
+{
+	Int maxQueueEntries = getProductionUpdateModuleData()->m_maxQueueEntries;
+
+	if (maxQueueEntries < 0)
+	{
+		// Computer players keep the default limit, because their scripts add units to busy buildings.
+		const Player *player = getObject()->getControllingPlayer();
+		const Bool isHuman = player != nullptr && player->getPlayerType() == PLAYER_HUMAN;
+		maxQueueEntries = isHuman ? TheGameLogic->getProductionQueueLimit() : GameInfo::DefaultProductionQueueLimit;
+	}
+
+	return m_productionCount >= (UnsignedInt)maxQueueEntries;
+}
+
+//-------------------------------------------------------------------------------------------------
+//-------------------------------------------------------------------------------------------------
 CanMakeType ProductionUpdate::canQueueUpgrade( const UpgradeTemplate *upgrade ) const
 {
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (isQueueFull())
 		return CANMAKE_QUEUE_FULL;
 
 	return CANMAKE_OK;
@@ -248,7 +267,7 @@ CanMakeType ProductionUpdate::canQueueCreateUnit( const ThingTemplate *unitType 
 		}
 	}
 
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (isQueueFull())
 		return CANMAKE_QUEUE_FULL;
 
 	return CANMAKE_OK;
@@ -293,7 +312,7 @@ Bool ProductionUpdate::queueUpgrade( const UpgradeTemplate *upgrade )
       (player->hasUpgradeComplete( upgrade ) || player->hasUpgradeInProduction( upgrade )) )
 		return FALSE;
 
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (isQueueFull())
 	{
 		DEBUG_CRASH(("Production Queue is full... how did we get here?"));
 		return FALSE;
@@ -389,7 +408,7 @@ Bool ProductionUpdate::queueCreateUnit( const ThingTemplate *unitType, Productio
 		}
 	}
 
-	if (m_productionCount >= getProductionUpdateModuleData()->m_maxQueueEntries)
+	if (isQueueFull())
 	{
 		DEBUG_CRASH(("Production Queue is full... how did we get here?"));
 		return FALSE;

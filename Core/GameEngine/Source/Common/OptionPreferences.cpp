@@ -44,6 +44,7 @@
 
 #include "GameLogic/ScriptEngine.h"
 
+#include "GameNetwork/GameInfo.h"
 #include "GameNetwork/IPEnumeration.h"
 #include <Utility/algorithm_adapter.h>
 
@@ -908,4 +909,14 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 
 	Real speed = (Real) atof(it->second.str());
 	return std::clamp(speed, 1.0f, 1000.0f);
+}
+
+Int OptionPreferences::getProductionQueueLimit() const
+{
+	OptionPreferences::const_iterator it = find("ProductionQueueLimit");
+	if (it == end())
+		return 30;
+
+	const Int limit = atoi(it->second.str());
+	return std::clamp<Int>(limit, GameInfo::DefaultProductionQueueLimit, GameInfo::MaxProductionQueueLimit);
 }
