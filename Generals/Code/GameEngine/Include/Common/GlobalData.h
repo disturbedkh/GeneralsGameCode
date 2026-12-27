@@ -194,6 +194,7 @@ public:
 #endif
 	Real m_maxCameraHeight;
 	Real m_minCameraHeight;
+	Real m_cameraZoomOutLimit;			///< How far the user can zoom out, as a multiple of the default camera height
 	Real m_terrainHeightAtEdgeOfMap;
 	Real m_unitDamagedThresh;
 	Real m_unitReallyDamagedThresh;

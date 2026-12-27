@@ -630,7 +630,7 @@ Bool W3DView::isWithinCameraAreaConstraints() const
 Bool W3DView::isWithinCameraHeightConstraints() const
 {
 	const Bool isAboveMinHeight = m_currentHeightAboveGround >= m_minHeightAboveGround;
-	const Bool isBelowMaxHeight = m_currentHeightAboveGround <= m_maxHeightAboveGround;
+	const Bool isBelowMaxHeight = m_currentHeightAboveGround <= getUserMaxHeightAboveGround();
 	return isAboveMinHeight && (isBelowMaxHeight || !TheGlobalData->m_enforceMaxCameraHeight);
 }
 
@@ -3722,7 +3722,8 @@ ICoord2D W3DView::getDesiredTerrainDrawSize() const
 
 	// TheSuperHackers @tweak stephanmeesters 18/12/2026 The terrain draw window grows with the maximum camera height.
 	constexpr const Real NormalDrawMaxCameraHeight = 400.0f;
-	Real scale = std::max(1.0f, TheGlobalData->m_maxCameraHeight / NormalDrawMaxCameraHeight);
+	const Real maxCameraHeight = std::max(TheGlobalData->m_maxCameraHeight, getUserMaxHeightAboveGround());
+	Real scale = std::max(1.0f, maxCameraHeight / NormalDrawMaxCameraHeight);
 
 	// TheSuperHackers @tweak xezon 31/12/2025 Increases visible terrain area when lowering the camera pitch.
 	// Note: The default camera pitch in Generals was 37.5, which we prefer to keep the normal draw size for.
