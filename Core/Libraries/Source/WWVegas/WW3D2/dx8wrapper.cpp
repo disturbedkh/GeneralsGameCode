@@ -72,6 +72,8 @@
 #include "missingtexture.h"
 #include "WWLib/thread.h"
 #include <d3dx8core.h>
+#include <mmsystem.h>
+#include "WWDebug/wwdebug.h"
 #include "WWDebug/wwprofile.h"
 #include "WWLib/ffactory.h"
 #include "dx8caps.h"
@@ -229,9 +231,82 @@ static const char* Get_DX8_Error_Code_Name(HRESULT res)
 	return "Unknown";
 }
 
+// TheSuperHackers @feature disturbedkh 25/12/2026 Report display device events in Release builds as well, where
+// WWDEBUG_SAY is compiled out. The number of reports is limited, because a broken device can raise an event every frame.
+static bool Allow_Device_Report(unsigned & report_count, unsigned & last_report_time)
+{
+	const unsigned MAX_REPORTS = 10;
+	const unsigned MIN_INTERVAL_MS = 30000;
+
+	const unsigned now = timeGetTime();
+	if (report_count >= MAX_REPORTS && now - last_report_time < MIN_INTERVAL_MS)
+		return false;
+
+	++report_count;
+	last_report_time = now;
+	return true;
+}
+
+static void Report_DX8_ErrorCode(unsigned res)
+{
+	static unsigned _ReportCount = 0;
+	static unsigned _LastReportTime = 0;
+
+	if (Allow_Device_Report(_ReportCount, _LastReportTime))
+		WWRELEASE_ERROR(("Direct3D call failed: %s (0x%08X)",Get_DX8_Error_Code_Name(res),res));
+}
+
+static void Report_Device_Lost(unsigned res)
+{
+	static unsigned _ReportCount = 0;
+	static unsigned _LastReportTime = 0;
+
+	if (Allow_Device_Report(_ReportCount, _LastReportTime))
+		WWRELEASE_SAY(("Display device lost: %s (0x%08X)",Get_DX8_Error_Code_Name(res),res));
+}
+
+static void Report_Device_Reset(unsigned res, unsigned duration_ms, const D3DPRESENT_PARAMETERS & parameters, D3DFORMAT display_format)
+{
+	static unsigned _ReportCount = 0;
+	static unsigned _LastReportTime = 0;
+
+	StringClass display_name;
+	StringClass backbuffer_name;
+	DX8Wrapper::Get_Format_Name(display_format,&display_name);
+	DX8Wrapper::Get_Format_Name(parameters.BackBufferFormat,&backbuffer_name);
+
+	if (Allow_Device_Report(_ReportCount, _LastReportTime))
+	{
+		WWRELEASE_SAY(("Display device reset: %s after %u ms, %ux%u %s, display format %s, back buffer format %s",
+			Get_DX8_Error_Code_Name(res),duration_ms,parameters.BackBufferWidth,parameters.BackBufferHeight,
+			parameters.Windowed ? "windowed" : "fullscreen",display_name.str(),backbuffer_name.str()));
+	}
+
+	// A healthy device is reset once after it was lost. If it keeps being lost, then the game spends all its time on
+	// resetting it and no longer responds to input.
+	const unsigned LOOP_RESET_COUNT = 5;
+	const unsigned LOOP_TIME_MS = 10000;
+	static unsigned _ResetTimes[LOOP_RESET_COUNT];
+	static unsigned _ResetCount = 0;
+	static bool _ReportedLoop = false;
+
+	const unsigned now = timeGetTime();
+	const unsigned oldest_reset_time = _ResetTimes[_ResetCount % LOOP_RESET_COUNT];
+	_ResetTimes[_ResetCount % LOOP_RESET_COUNT] = now;
+	++_ResetCount;
+
+	if (!_ReportedLoop && _ResetCount > LOOP_RESET_COUNT && now - oldest_reset_time < LOOP_TIME_MS)
+	{
+		_ReportedLoop = true;
+		WWRELEASE_WARNING(("The display device was reset %u times within %u ms and does not recover (display format %s, back buffer format %s)",
+			LOOP_RESET_COUNT + 1,now - oldest_reset_time,display_name.str(),backbuffer_name.str()));
+	}
+}
+
 void Log_DX8_ErrorCode(unsigned res)
 {
 	WWDEBUG_SAY(("DX8 Error: %s (0x%08X)",Get_DX8_Error_Code_Name(res),res));
+	Report_DX8_ErrorCode(res);
 
 	WWASSERT(0);
 }
@@ -239,6 +314,7 @@ void Log_DX8_ErrorCode(unsigned res)
 void Non_Fatal_Log_DX8_ErrorCode(unsigned res,const char * file,int line)
 {
 	WWDEBUG_SAY(("DX8 Error: %s (0x%08X), File: %s, Line: %d",Get_DX8_Error_Code_Name(res),res,file,line));
+	Report_DX8_ErrorCode(res);
 }
 
 // TheSuperHackers @info helmutbuhler 14/04/2025
@@ -601,11 +677,13 @@ bool DX8Wrapper::Create_Device()
 
 			if (FAILED(hr))
 			{
+				WWRELEASE_ERROR(("Creating the display device failed: %s (0x%08X)",Get_DX8_Error_Code_Name(hr),hr));
 				return false;
 			}
         }
 		else
 		{
+				WWRELEASE_ERROR(("Creating the display device failed: %s (0x%08X)",Get_DX8_Error_Code_Name(hr),hr));
 				return false;
 		}
 	}
@@ -648,7 +726,10 @@ bool DX8Wrapper::Reset_Device(bool reload_assets)
 
 		HRESULT hr=_Get_D3D_Device8()->TestCooperativeLevel();
 		if (hr != D3DERR_DEVICELOST )
-		{	DX8CALL_HRES(Reset(&_PresentParameters),hr)
+		{
+			const unsigned reset_start_time = timeGetTime();
+			DX8CALL_HRES(Reset(&_PresentParameters),hr)
+			Report_Device_Reset(hr,timeGetTime() - reset_start_time,_PresentParameters,DisplayFormat);
 			if (hr != D3D_OK)
 				return false;	//reset failed.
 		}
@@ -1134,6 +1215,13 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 		ret = Create_Device();
 
 	WWDEBUG_SAY(("Reset/Create_Device done, reset_device=%d, restore_assets=%d", reset_device, restore_assets));
+
+	WWRELEASE_SAY(("Display setup %s: device %d of %u, %s, driver %u.%u.%u.%u, %dx%d %s, display format %s, back buffer format %s, MSAA %d",
+		ret ? "succeeded" : "failed",CurRenderDevice,D3DInterface->GetAdapterCount(),CurrentAdapterIdentifier.Description,
+		HIWORD(CurrentAdapterIdentifier.DriverVersion.HighPart),LOWORD(CurrentAdapterIdentifier.DriverVersion.HighPart),
+		HIWORD(CurrentAdapterIdentifier.DriverVersion.LowPart),LOWORD(CurrentAdapterIdentifier.DriverVersion.LowPart),
+		ResolutionWidth,ResolutionHeight,IsWindowed ? "windowed" : "fullscreen",
+		displayFormat.str(),backbufferFormat.str(),static_cast<int>(_PresentParameters.MultiSampleType)));
 
 	if (ret)
 	{
@@ -1703,6 +1791,8 @@ void DX8Wrapper::End_Scene(bool flip_frames)
 			FrameCount++;
 		}
 		else {
+			if (!IsDeviceLost)
+				Report_Device_Lost(hr);
 			IsDeviceLost=true;
 		}
 
@@ -2359,6 +2449,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 		// If ran out of texture ram, try invalidating some textures and mesh cache.
 		if (ret==D3DERR_OUTOFVIDEOMEMORY) {
 			WWDEBUG_SAY(("Error: Out of memory while creating render target. Trying to release assets..."));
+			Report_DX8_ErrorCode(ret);
 			// Free all textures that haven't been used in the last 5 seconds
 			TextureClass::Invalidate_Old_Unused_Textures(5000);
 
@@ -2409,6 +2500,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_Texture
 	// If ran out of texture ram, try invalidating some textures and mesh cache.
 	if (ret==D3DERR_OUTOFVIDEOMEMORY) {
 		WWDEBUG_SAY(("Error: Out of memory while creating texture. Trying to release assets..."));
+		Report_DX8_ErrorCode(ret);
 		// Free all textures that haven't been used in the last 5 seconds
 		TextureClass::Invalidate_Old_Unused_Textures(5000);
 
@@ -2558,6 +2650,7 @@ IDirect3DTexture8 * DX8Wrapper::_Create_DX8_ZTexture
 	if (ret==D3DERR_OUTOFVIDEOMEMORY)
 	{
 		WWDEBUG_SAY(("Error: Out of memory while creating render target. Trying to release assets..."));
+		Report_DX8_ErrorCode(ret);
 		// Free all textures that haven't been used in the last 5 seconds
 		TextureClass::Invalidate_Old_Unused_Textures(5000);
 
@@ -2649,6 +2742,7 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 		if (ret==D3DERR_OUTOFVIDEOMEMORY)
 		{
 			WWDEBUG_SAY(("Error: Out of memory while creating render target. Trying to release assets..."));
+			Report_DX8_ErrorCode(ret);
 			// Free all textures that haven't been used in the last 5 seconds
 			TextureClass::Invalidate_Old_Unused_Textures(5000);
 
@@ -2705,6 +2799,7 @@ IDirect3DCubeTexture8* DX8Wrapper::_Create_DX8_Cube_Texture
 	if (ret==D3DERR_OUTOFVIDEOMEMORY)
 	{
 		WWDEBUG_SAY(("Error: Out of memory while creating texture. Trying to release assets..."));
+		Report_DX8_ErrorCode(ret);
 		// Free all textures that haven't been used in the last 5 seconds
 		TextureClass::Invalidate_Old_Unused_Textures(5000);
 
@@ -2782,6 +2877,7 @@ IDirect3DVolumeTexture8* DX8Wrapper::_Create_DX8_Volume_Texture
 	if (ret==D3DERR_OUTOFVIDEOMEMORY)
 	{
 		WWDEBUG_SAY(("Error: Out of memory while creating texture. Trying to release assets..."));
+		Report_DX8_ErrorCode(ret);
 		// Free all textures that haven't been used in the last 5 seconds
 		TextureClass::Invalidate_Old_Unused_Textures(5000);
 
