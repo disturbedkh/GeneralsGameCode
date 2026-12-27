@@ -52,6 +52,14 @@ if(MSVC)
     )
 endif()
 
+# TheSuperHackers @bugfix disturbedkh 27/12/2026 Fix random crash at startup with GenTool, which reads the memory at 0x400000
+# and expects the game there, like the original one. The linker lets Windows load the game at a random address by default.
+if(MSVC AND NOT IS_VS6_BUILD)
+    target_link_options(z_generals PRIVATE "/DYNAMICBASE:NO")
+elseif(MINGW)
+    target_link_options(z_generals PRIVATE "-Wl,--disable-dynamicbase")
+endif()
+
 # Strip debug symbols to separate file for MinGW Release builds
 # This creates generalszh${RTS_BUILD_OUTPUT_SUFFIX}.exe.debug (similar to MSVC .pdb files)
 if(MINGW AND COMMAND add_debug_strip_target)
