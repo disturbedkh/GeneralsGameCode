@@ -29,7 +29,9 @@ set(GAMEENGINE_SRC
     Include/Common/DamageFX.h
 #    Include/Common/DataChunk.h
     Include/Common/Debug.h
+    Include/Common/Diagnostic/SearchCheck.h
     Include/Common/Diagnostic/SimulationMathCrc.h
+    Include/Common/Diagnostic/WriteDetector.h
     Include/Common/Dict.h
 #    Include/Common/Directory.h
 #    Include/Common/DisabledTypes.h
@@ -501,6 +503,7 @@ set(GAMEENGINE_SRC
     Include/GameLogic/PolygonTrigger.h
 #    Include/GameLogic/Powers.h
     Include/GameLogic/RankInfo.h
+    Include/GameLogic/ReadOnlySimulation.h
 #    Include/GameLogic/ScriptActions.h
 #    Include/GameLogic/ScriptConditions.h
 #    Include/GameLogic/ScriptEngine.h
@@ -584,7 +587,9 @@ set(GAMEENGINE_SRC
     Source/Common/crc.cpp
     Source/Common/CRCDebug.cpp
     Source/Common/DamageFX.cpp
+    Source/Common/Diagnostic/SearchCheck.cpp
     Source/Common/Diagnostic/SimulationMathCrc.cpp
+    Source/Common/Diagnostic/WriteDetector.cpp
     Source/Common/Dict.cpp
     Source/Common/DiscreteCircle.cpp
     Source/Common/FramePacer.cpp
@@ -1124,6 +1129,7 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/System/GameLogic.cpp
     Source/GameLogic/System/GameLogicDispatch.cpp
     Source/GameLogic/System/RankInfo.cpp
+    Source/GameLogic/System/ReadOnlySimulation.cpp
     Source/GameNetwork/Connection.cpp
     Source/GameNetwork/ConnectionManager.cpp
     Source/GameNetwork/DisconnectManager.cpp

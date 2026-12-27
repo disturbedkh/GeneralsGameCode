@@ -32,6 +32,7 @@
 #include "Common/GameEngine.h"
 #include "Common/ReplaySimulation.h"
 #include "ICU/IcuLoader.h"
+#include "WWLib/jobsystem.h"
 
 
 /**
@@ -40,6 +41,14 @@
 Int GameMain()
 {
 	int exitcode = 0;
+
+	// TheSuperHackers @feature disturbedkh 25/12/2026 Start the threads that share the work of the game.
+	// Only rendering uses them so far, so a headless game does not need them unless it was asked to use them.
+	if (!TheGlobalData->m_headless || TheGlobalData->m_jobThreads > 0)
+	{
+		JobSystemClass::Init(TheGlobalData->m_jobThreads);
+	}
+
 	// initialize the game engine using factory function
 	TheFramePacer = new FramePacer();
 	TheFramePacer->enableFramesPerSecondLimit(TRUE);
@@ -69,6 +78,8 @@ Int GameMain()
 	TheFramePacer = nullptr;
 	delete TheGameEngine;
 	TheGameEngine = nullptr;
+
+	JobSystemClass::Shutdown();
 
 #if defined(RTS_ICU_DYNAMIC)
 	// Unload icu.dll only after the engine and its threads that convert strings have shut down.
