@@ -264,6 +264,72 @@ void MoveRectIntoOtherRect(const RECT& inner, const RECT& outer, int* x, int* y)
 }
 
 
+/***********************************************************************************
+**
+** Load_D3D8_Library
+**
+** TheSuperHackers @bugfix disturbedkh 27/12/2026 Skip the d3d8.dll of GenTool and load the one of Windows instead.
+** GenTool 8.9 is made for the original game. This one stays black with it. It also crashes when Windows did not load it
+** at the address of the original game. Other d3d8.dll files next to the game, such as the one of DXVK, are still used.
+**
+***********************************************************************************/
+
+static bool Is_GenTool_Library(const char *path)
+{
+	// Opens the file as data, so none of its code runs.
+	HMODULE lib = LoadLibraryEx(path, nullptr, LOAD_LIBRARY_AS_DATAFILE);
+	if (lib == nullptr) return false;
+
+	bool found = false;
+	HRSRC info = FindResource(lib, MAKEINTRESOURCE(VS_VERSION_INFO), RT_VERSION);
+	HGLOBAL handle = info != nullptr ? LoadResource(lib, info) : nullptr;
+	const WCHAR *text = handle != nullptr ? (const WCHAR *) LockResource(handle) : nullptr;
+
+	if (text != nullptr)
+	{
+		static const WCHAR name[] = L"GenTool";
+		const size_t nameLength = sizeof(name) / sizeof(name[0]);
+		const size_t textLength = SizeofResource(lib, info) / sizeof(WCHAR);
+
+		// Is the value of ProductName in the version information. Includes the terminating zero.
+		for (size_t i = 0; !found && i + nameLength <= textLength; ++i)
+		{
+			found = memcmp(text + i, name, sizeof(name)) == 0;
+		}
+	}
+
+	FreeLibrary(lib);
+	return found;
+}
+
+static HINSTANCE Load_D3D8_Library()
+{
+	static const char fileName[] = "D3D8.DLL";
+	char path[MAX_PATH + sizeof(fileName)];
+
+	const DWORD length = GetModuleFileName(nullptr, path, MAX_PATH);
+	char *separator = length > 0 && length < MAX_PATH ? strrchr(path, '\\') : nullptr;
+
+	if (separator != nullptr)
+	{
+		strcpy(separator + 1, fileName);
+
+		if (Is_GenTool_Library(path))
+		{
+			const UINT systemLength = GetSystemDirectory(path, MAX_PATH);
+			if (systemLength > 0 && systemLength < MAX_PATH)
+			{
+				WWRELEASE_SAY(("GenTool is not used, because it only works with the original game"));
+				strcat(path, "\\");
+				strcat(path, fileName);
+				return LoadLibrary(path);
+			}
+		}
+	}
+
+	return LoadLibrary(fileName);
+}
+
 bool DX8Wrapper::Init(void * hwnd, bool lite)
 {
 	WWASSERT(!IsInitted);
@@ -310,7 +376,7 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 	Invalidate_Cached_Render_States();
 
 	if (!lite) {
-		D3D8Lib = LoadLibrary("D3D8.DLL");
+		D3D8Lib = Load_D3D8_Library();
 
 		if (D3D8Lib == nullptr) return false;	// Return false at this point if init failed
 
