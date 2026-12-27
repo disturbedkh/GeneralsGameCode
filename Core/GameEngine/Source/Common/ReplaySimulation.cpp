@@ -21,6 +21,7 @@
 #include "Common/ReplaySimulation.h"
 
 #include "Common/CRCDebug.h"
+#include "Common/Diagnostic/SimulationTrace.h"
 #include "Common/GameEngine.h"
 #include "Common/LocalFileSystem.h"
 #include "Common/Recorder.h"
@@ -98,6 +99,10 @@ int ReplaySimulation::simulateReplaysInThisProcess(const std::vector<AsciiString
 					fflush(stdout);
 				}
 				TheGameLogic->UPDATE();
+				if (SimulationTrace::isFinished())
+				{
+					break;
+				}
 				if (TheRecorder->sawCRCMismatch())
 				{
 					numErrors++;

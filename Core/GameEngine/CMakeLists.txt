@@ -30,6 +30,7 @@ set(GAMEENGINE_SRC
 #    Include/Common/DataChunk.h
     Include/Common/Debug.h
     Include/Common/Diagnostic/SimulationMathCrc.h
+    Include/Common/Diagnostic/SimulationTrace.h
     Include/Common/Dict.h
 #    Include/Common/Directory.h
 #    Include/Common/DisabledTypes.h
@@ -585,6 +586,7 @@ set(GAMEENGINE_SRC
     Source/Common/CRCDebug.cpp
     Source/Common/DamageFX.cpp
     Source/Common/Diagnostic/SimulationMathCrc.cpp
+    Source/Common/Diagnostic/SimulationTrace.cpp
     Source/Common/Dict.cpp
     Source/Common/DiscreteCircle.cpp
     Source/Common/FramePacer.cpp

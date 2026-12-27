@@ -28,6 +28,7 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/Diagnostic/SimulationTrace.h"
 #include "Common/FramePacer.h"
 #include "Common/GameEngine.h"
 #include "Common/ReplaySimulation.h"
@@ -69,6 +70,8 @@ Int GameMain()
 	TheFramePacer = nullptr;
 	delete TheGameEngine;
 	TheGameEngine = nullptr;
+
+	SimulationTrace::close();
 
 #if defined(RTS_ICU_DYNAMIC)
 	// Unload icu.dll only after the engine and its threads that convert strings have shut down.
