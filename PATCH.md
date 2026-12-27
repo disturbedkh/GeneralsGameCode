@@ -40,4 +40,4 @@ In `Options.ini` in the user data folder of the game.
 
 - **Online matches are not tested.** Use the same build on every PC. Playing with people who use the original game may not work.
 - The original game cannot play replays of new skirmish matches from this version.
-- Everything was built with Visual Studio 2022 for 32 bit. The older VC6 compiler is not tested.
+- It builds with Visual Studio 2022, VC6 and MinGW-w64, all for 32 bit. Only the Visual Studio 2022 version was played.
