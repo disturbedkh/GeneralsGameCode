@@ -35,6 +35,7 @@
 #include "WW3D2/ww3d.h"
 #include "WW3D2/texturefilter.h"
 
+#include "Common/FrameRateLimit.h"
 #include "Common/GlobalData.h"
 
 #define DEFINE_TERRAIN_LOD_NAMES
@@ -635,6 +636,7 @@ GlobalData::GlobalData()
 	m_useFpsLimit = FALSE;
 	m_dumpAssetUsage = FALSE;
 	m_framesPerSecondLimit = 0;
+	m_renderFpsLimit = RenderFpsSetting_GameSpeed;
 	m_chipSetType = 0;
 	m_headless = FALSE;
 	m_windowed = 0;
@@ -1223,6 +1225,7 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_playerInfoListFontSize = optionPref.getPlayerInfoListFontSize();
 	TheWritableGlobalData->m_showMoneyPerMinute = optionPref.getShowMoneyPerMinute();
 	TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = optionPref.getGameWindowTransitionSpeedMultiplier();
+	TheWritableGlobalData->m_renderFpsLimit = optionPref.getRenderFpsLimit();
 
 	TheWritableGlobalData->m_antiAliasLevel = optionPref.getAntiAliasing();
 	TheWritableGlobalData->m_textureFilteringMode = optionPref.getTextureFilterMode();

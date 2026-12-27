@@ -34,6 +34,7 @@
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
+#include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/FXList.h"
@@ -257,7 +258,8 @@ void W3DDebrisDraw::doDrawModule(const Matrix3D* transformMtx)
 			}
 			m_renderObject->Set_Animation(hanim, 0, m);
 		}
-		++m_frames;
+		if (TheGameLogic->hasUpdated())
+			++m_frames;
 	}
 }
 

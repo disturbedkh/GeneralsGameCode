@@ -1652,7 +1652,7 @@ void InGameUI::handleBuildPlacements()
 			// delay time between checks or we need to come up with a way of recording what is
 			// valid and what isn't or "fudge" the results to feel "ok"
 			//
-			if( TheGameClient->getFrame() & 0x1 )
+			if( TheGameLogic->hasUpdated() && (TheGameClient->getFrame() & 0x1) )
 			{
 				TheTerrainVisual->removeAllBibs();
 
@@ -1840,12 +1840,13 @@ void InGameUI::update()
 	UnsignedInt currLogicFrame = TheGameLogic->getFrame();
 	// TheSuperHackers @bugfix bobtista 13/08/2026 Convert milliseconds to logic frames
 	const int messageTimeout = REAL_TO_INT_CEIL( ConvertDurationFromMsecsToFrames( (Real)m_messageDelayMS ) );
+	const Bool hasBaseFrameElapsed = TheFramePacer->hasBaseFrameElapsed();
 	UnsignedByte r, g, b, a;
 	Int amount;
 	for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 	{
 
-		if( currLogicFrame - m_uiMessages[ i ].timestamp > messageTimeout )
+		if( hasBaseFrameElapsed && currLogicFrame - m_uiMessages[ i ].timestamp > messageTimeout )
 		{
 
 			// get the current color of this text
@@ -1875,7 +1876,7 @@ void InGameUI::update()
 	if( m_militarySubtitle )		// if we have a subtitle, work on it
 	{
 		// if the timeis frozen by a script, then we still want the text to display
-		if(TheScriptEngine->isTimeFrozenScript())
+		if(hasBaseFrameElapsed && TheScriptEngine->isTimeFrozenScript())
 		{
 			m_militarySubtitle->lifetime--;
 			m_militarySubtitle->blockBeginFrame--;
@@ -1887,7 +1888,7 @@ void InGameUI::update()
 			//steal colins fade from above :)
 			GameGetColorComponents( m_militarySubtitle->color, &r, &g, &b, &a );
 			// start fading the alpha on this color down
-			amount = REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) );
+			amount = hasBaseFrameElapsed ? REAL_TO_INT( ((currLogicFrame - m_militarySubtitle->lifetime ) * 0.1f) ) : 0;
 			if( a - amount < 0 )
 			{
 				removeMilitarySubtitle();

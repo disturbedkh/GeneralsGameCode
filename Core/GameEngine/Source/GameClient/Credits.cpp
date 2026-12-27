@@ -50,6 +50,7 @@
 //-----------------------------------------------------------------------------
 // USER INCLUDES //////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
+#include "Common/FramePacer.h"
 #include "Common/INI.h"
 #include "GameClient/Credits.h"
 #include "GameClient/DisplayStringManager.h"
@@ -181,6 +182,8 @@ void CreditsManager::reset()
 void CreditsManager::update()
 {
 	if(m_isFinished)
+		return;
+	if(!TheFramePacer->hasBaseFrameElapsed())
 		return;
 	m_framesSinceStarted++;
 

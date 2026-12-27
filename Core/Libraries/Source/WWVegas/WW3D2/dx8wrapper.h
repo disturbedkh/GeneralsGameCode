@@ -612,6 +612,7 @@ protected:
 
 	static void	Set_Swap_Interval(int swap);
 	static int	Get_Swap_Interval();
+	static int	Get_Display_Refresh_Rate();	// In Hz, 0 if unknown.
 	static void Set_Polygon_Mode(int mode);
 
 	/*

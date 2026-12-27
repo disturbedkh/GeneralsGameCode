@@ -35,6 +35,7 @@
 #include "Common/AudioAffect.h"
 #include "Common/AudioSettings.h"
 #include "Common/GameAudio.h"
+#include "Common/FrameRateLimit.h"
 #include "Common/GameEngine.h"
 #include "Common/OptionPreferences.h"
 #include "Common/GameLOD.h"
@@ -810,6 +811,21 @@ static void saveOptions()
 		prefString.format("%g", speed);
 		(*pref)["GameWindowTransitionSpeedMultiplier"] = prefString;
 		TheWritableGlobalData->m_gameWindowTransitionSpeedMultiplier = speed;
+	}
+
+	//-------------------------------------------------------------------------------------------------
+	// Set Render FPS Limit
+	{
+		const Int fps = pref->getRenderFpsLimit();
+		AsciiString prefString;
+		if (fps == RenderFpsSetting_Auto)
+			prefString = "auto";
+		else if (fps == RenderFpsPreset::UncappedFpsValue)
+			prefString = "unlimited";
+		else
+			prefString.format("%d", fps);
+		(*pref)["RenderFpsLimit"] = prefString;
+		TheWritableGlobalData->m_renderFpsLimit = fps;
 	}
 
 	//-------------------------------------------------------------------------------------------------
