@@ -227,6 +227,7 @@ GameLogic::GameLogic()
 	m_isInUpdate = FALSE;
 
 	m_rankPointsToAddAtGameStart = 0;
+	m_productionQueueLimit = GameInfo::DefaultProductionQueueLimit;
 
 	for(Int i = 0; i < MAX_SLOTS; i++)
 	{
@@ -483,6 +484,7 @@ void GameLogic::reset()
 	TheWeatherSetting = (WeatherSetting*) ws->deleteOverrides();
 
 	m_rankPointsToAddAtGameStart = 0;
+	m_productionQueueLimit = GameInfo::DefaultProductionQueueLimit;
 }
 
 static Object * placeObjectAtPosition(Int slotNum, AsciiString objectTemplateName, Coord3D& pos, Player *pPlayer,
@@ -1273,6 +1275,16 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
       m_superweaponRestriction = 0;
     }
   }
+
+	// The limit comes from the game info when there can be a replay or other players, because it has to be the same for all.
+	if ( TheGameInfo != nullptr && m_gameMode != GAME_SINGLE_PLAYER )
+	{
+		m_productionQueueLimit = TheGameInfo->getProductionQueueLimit();
+	}
+	else
+	{
+		m_productionQueueLimit = TheGlobalData->m_productionQueueLimit;
+	}
 
 	checkForDuplicateColors( TheGameInfo );
 

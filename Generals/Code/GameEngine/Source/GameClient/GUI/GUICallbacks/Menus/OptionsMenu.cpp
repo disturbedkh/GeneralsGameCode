@@ -813,6 +813,16 @@ static void saveOptions()
 	}
 
 	//-------------------------------------------------------------------------------------------------
+	// Set Production Queue Limit
+	{
+		Int limit = pref->getProductionQueueLimit();
+		AsciiString prefString;
+		prefString.format("%d", limit);
+		(*pref)["ProductionQueueLimit"] = prefString;
+		TheWritableGlobalData->m_productionQueueLimit = limit;
+	}
+
+	//-------------------------------------------------------------------------------------------------
 	// Set JPEG screenshot quality
 	{
 		Int quality = pref->getJpegQuality();

@@ -432,6 +432,7 @@ void reallyDoStart()
 		maxFPS = 15;
 
   TheWritableGlobalData->m_mapName = TheSkirmishGameInfo->getMap();
+	TheSkirmishGameInfo->setProductionQueueLimit(TheGlobalData->m_productionQueueLimit);
   TheSkirmishGameInfo->startGame(0);
 
 		Bool isSkirmish = TRUE;

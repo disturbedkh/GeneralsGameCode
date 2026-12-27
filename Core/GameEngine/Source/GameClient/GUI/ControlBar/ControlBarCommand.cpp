@@ -55,9 +55,11 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/ControlBar.h"
+#include "GameClient/GameFont.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
+#include "GameClient/GlobalLanguage.h"
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -542,6 +544,28 @@ void ControlBar::resetBuildQueueData()
 }
 
 //-------------------------------------------------------------------------------------------------
+/** Show the number of entries that a build queue button stands for in its top left corner */
+//-------------------------------------------------------------------------------------------------
+static void setBuildQueueButtonCount( GameWindow *control, UnsignedInt count, UnsignedInt hiddenCount )
+{
+	UnicodeString text;
+
+	if( hiddenCount == 0 )
+		text.format( L"%u", count );
+	else if( count > 1 )
+		text.format( L"%u +%u", count, hiddenCount );
+	else
+		text.format( L"+%u", hiddenCount );
+
+	const GameFont *font = control->winGetFont();
+	if( font != nullptr )
+		control->winSetFont( TheFontLibrary->getFont( font->nameString, TheGlobalLanguageData->adjustFontSize( 13 ), TRUE ) );
+
+	control->winSetStatus( WIN_STATUS_SHORTCUT_BUTTON );
+	GadgetButtonSetText( control, text );
+}
+
+//-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 void ControlBar::populateBuildQueue( Object *producer )
 {
@@ -590,6 +614,7 @@ void ControlBar::populateBuildQueue( Object *producer )
 
 		// set the text of the window to nothing by default
 		GadgetButtonSetText( m_queueData[ i ].control, L"" );
+		m_queueData[ i ].control->winClearStatus( WIN_STATUS_SHORTCUT_BUTTON );
 
 		//Clear any potential veterancy rank, or else we'll see it when it's empty!
 		GadgetButtonDrawOverlayImage( m_queueData[ i ].control, nullptr );
@@ -603,10 +628,30 @@ void ControlBar::populateBuildQueue( Object *producer )
 	const ProductionEntry *production;
 	Int windowIndex = 0;
 	const Image *image;
+
+	// Every entry has its own button for as long as there are enough buttons.
+	// Otherwise adjacent entries for the same unit share one button that shows their number.
+	const Bool stackEntries = pu->getProductionCount() > MAX_BUILD_QUEUE_BUTTONS;
+	const ProductionEntry *prevProduction = nullptr;
+	UnsignedInt stackCount = 0;
+	UnsignedInt shownCount = 0;
+
 	for( production = pu->firstProduction();
 			 production;
 			 production = pu->nextProduction( production ) )
 	{
+		if( stackEntries && prevProduction != nullptr
+			&& prevProduction->getProductionType() == PRODUCTION_UNIT
+			&& production->getProductionType() == PRODUCTION_UNIT
+			&& prevProduction->getProductionObject() == production->getProductionObject() )
+		{
+			// Click cancels the last entry first, which keeps the progress of the unit that is being built.
+			m_queueData[ windowIndex - 1 ].productionID = production->getProductionID();
+			setBuildQueueButtonCount( m_queueData[ windowIndex - 1 ].control, ++stackCount, 0 );
+			prevProduction = production;
+			++shownCount;
+			continue;
+		}
 
 		// don't go above how many queue windows we have
 		if( windowIndex >= MAX_BUILD_QUEUE_BUTTONS )
@@ -678,6 +723,16 @@ void ControlBar::populateBuildQueue( Object *producer )
 		// we have filled up this window now
 		windowIndex++;
 
+		prevProduction = production;
+		stackCount = 1;
+		++shownCount;
+
+	}
+
+	// show how many entries have no button at all
+	if( stackEntries && shownCount < pu->getProductionCount() )
+	{
+		setBuildQueueButtonCount( m_queueData[ windowIndex - 1 ].control, stackCount, pu->getProductionCount() - shownCount );
 	}
 
 	//
@@ -1120,7 +1175,7 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 		return COMMAND_RESTRICTED;
 	}
 
-	Bool queueMaxed = pu ? ( pu->getProductionCount() == MAX_BUILD_QUEUE_BUTTONS ) : FALSE;
+	Bool queueMaxed = pu ? ( pu->getProductionCount() >= MAX_BUILD_QUEUE_BUTTONS && pu->isQueueFull() ) : FALSE;
 
 	switch( command->getCommandType() )
 	{

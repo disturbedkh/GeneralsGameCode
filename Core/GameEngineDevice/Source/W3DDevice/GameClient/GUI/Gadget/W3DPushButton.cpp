@@ -396,8 +396,9 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 		TheDisplay->drawImage( image, start.x, start.y, end.x, end.y, colorMultiplier, drawMode );
 	}
 
-	// draw the button text
-	if( instData->getTextLength() )
+	// draw the button text. A count in the corner must stay readable on top of the clock.
+	const Bool drawTextLast = BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON );
+	if( instData->getTextLength() && !drawTextLast )
 		drawButtonText( window, instData );
 
 	// get window position
@@ -481,6 +482,9 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			}
 		}
 	}
+
+	if( instData->getTextLength() && drawTextLast )
+		drawButtonText( window, instData );
 }
 
 

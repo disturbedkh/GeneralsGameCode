@@ -229,6 +229,8 @@ public:
 	// We need to allow access to this, because on a restartGame, we need to restart with the settings we started with
 	Int getRankPointsToAddAtGameStart() const { return m_rankPointsToAddAtGameStart; }
 
+	Int getProductionQueueLimit() const { return m_productionQueueLimit; } ///< The number of entries that human players can queue in a production building
+
   UnsignedShort getSuperweaponRestriction() const; ///< Get any optional limits on superweapons
 
 #ifdef DUMP_PERF_STATS
@@ -389,6 +391,7 @@ private:
 	Bool m_hasUpdated;
 
 	Int m_rankPointsToAddAtGameStart;
+	Int m_productionQueueLimit;
 
 	Bool m_isScoringEnabled;
 	Bool m_showBehindBuildingMarkers;	//used by designers to override the user setting for cinematics
