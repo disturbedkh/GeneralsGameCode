@@ -19,6 +19,7 @@
 #pragma once
 
 #include "PathfindCellInfo.h"
+#include "PathfindMapChanges.h"
 
 class Object;
 class PathfindCellList;
@@ -37,6 +38,8 @@ typedef UnsignedShort zoneStorageType;
  */
 class PathfindCell
 {
+	friend class PathfindSearchRecord;
+
 public:
 
 	enum CellType
@@ -76,7 +79,7 @@ public:
 #if RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION
 	// TheSuperHackers @info isObstructionInvalid() and clearObstruction() only used during retail compatible pathfinding failover cleanup
 	Bool isObstructionInvalid() const { return m_obstacleID != INVALID_ID && m_info == nullptr && (m_type == CELL_OBSTACLE || m_type == CELL_IMPASSABLE); }
-	void clearObstruction() { m_type = CELL_CLEAR; m_obstacleID = INVALID_ID; m_obstacleIsFence = false; m_obstacleIsTransparent = false; }
+	void clearObstruction() { m_type = CELL_CLEAR; m_obstacleID = INVALID_ID; m_obstacleIsFence = false; m_obstacleIsTransparent = false; PathfindMapChanges::onMapChanged(); }
 #endif
 
 	Bool isObstacleTransparent() const;
@@ -102,6 +105,9 @@ public:
 
 	/// put self on "open" list in ascending cost order
 	void putOnSortedOpenList( PathfindCellList &list );
+
+	/// put self into the cost index of the "open" list
+	void addToIndex( PathfindCellList &list );
 
 	/// remove self from "open" list
 	void removeFromOpenList( PathfindCellList &list );
@@ -144,13 +150,13 @@ public:
 
 	Bool startPathfind( PathfindCell *goalCell );
 	Bool getPinched() const {return m_pinched;}
-	void setPinched(Bool pinch) {m_pinched = pinch;	}
+	void setPinched(Bool pinch) {m_pinched = pinch; PathfindMapChanges::onMapChanged();}
 
 	Bool allocateInfo(const ICoord2D &pos);
 	void releaseInfo();
 	Bool hasInfo() const {return m_info!=nullptr;}
 	zoneStorageType getZone() const {return m_zone;}
-	void setZone(zoneStorageType zone) {m_zone = zone;}
+	void setZone(zoneStorageType zone) {m_zone = zone; PathfindMapChanges::onMapChanged();}
 	void setGoalUnit(ObjectID unit, const ICoord2D &pos );
 	void setGoalAircraft(ObjectID unit, const ICoord2D &pos );
 	void setPosUnit(ObjectID unit, const ICoord2D &pos );
@@ -160,11 +166,15 @@ public:
 
 	ObjectID getObstacleID() const;
 
-	void setLayer( PathfindLayerEnum layer ) { m_layer = layer; }	///< set the cell layer
+	void setLayer( PathfindLayerEnum layer ) { m_layer = layer; PathfindMapChanges::onMapChanged(); }	///< set the cell layer
 	PathfindLayerEnum getLayer() const { return (PathfindLayerEnum)m_layer; }				///< get the cell layer
 
-	void setConnectLayer( PathfindLayerEnum layer ) { m_connectsToLayer = layer; }	///< set the cell layer	connect id
+	void setConnectLayer( PathfindLayerEnum layer ) { m_connectsToLayer = layer; PathfindMapChanges::onMapChanged(); }	///< set the cell layer	connect id
 	PathfindLayerEnum getConnectLayer() const { return (PathfindLayerEnum)m_connectsToLayer; }				///< get the cell layer connect id
+
+	/// Make this cell the same as one of another pathfinder. Return false if a search on the copy could find something else.
+	Bool copyForSearch(const PathfindCell &other);
+	Bool hasSameUnits(const PathfindCell &other) const;
 
 	static Bool typesMatch(const PathfindCell& targetCell, const PathfindCell& sourceCell);
 	static Bool waterGround(const PathfindCell& targetCell, const PathfindCell& sourceCell);
@@ -174,6 +184,10 @@ public:
 	static Bool groundCliff(const PathfindCell& targetCell, const PathfindCell& sourceCell);
 
 private:
+	void removeFromIndex( PathfindCellList &list );
+	Bool canUseIndex( PathfindCellList &list ) const;
+	Bool insertWithIndex( PathfindCellList &list ); ///< Return false if the list has to be walked along instead.
+
 	// TheSuperHackers @fix Mauller 20/11/2026 Prefer greater cost-so-far when total path costs are tied.
 	// Equal total and cost-so-far values retain insertion order.
 	static Bool hasHigherPriority(const PathfindCellInfo* a, const PathfindCellInfo* b)

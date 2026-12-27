@@ -406,6 +406,9 @@ void GameLogic::init()
 //-------------------------------------------------------------------------------------------------
 void GameLogic::reset()
 {
+	// Do this before anything that other threads read is gone.
+	TheAI->pathfinder()->discardBackgroundSearches();
+
 	m_thingTemplateBuildableOverrides.clear();
 	m_controlBarOverrides.clear();
 
@@ -3683,6 +3686,10 @@ void GameLogic::update()
 	PROFILER_SECTION_COLOR(0x4CAF50);
 
 	LatchRestore<Bool> inUpdateLatch(m_isInUpdate, TRUE);
+
+	// The simulation must not change while other threads search paths.
+	TheAI->pathfinder()->finishBackgroundSearches();
+
 #ifdef DO_UNIT_TIMINGS
 	unitTimings();
 #endif
@@ -3957,6 +3964,9 @@ void GameLogic::update()
 
 		m_frame++;
 		m_hasUpdated = TRUE;
+
+		// Use the time until the next update.
+		TheAI->pathfinder()->startBackgroundSearches();
 	}
 }
 

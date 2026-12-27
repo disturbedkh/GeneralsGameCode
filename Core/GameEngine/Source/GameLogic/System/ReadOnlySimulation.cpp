@@ -23,6 +23,32 @@
 #include "WWLib/jobsystem.h"
 
 Int ReadOnlySimulation::s_count = 0;
+volatile long ReadOnlySimulation::s_threadCount = 0;
+
+#if defined(_MSC_VER) && _MSC_VER < 1300
+static Bool s_isThreadReadOnly = false;
+#else
+static thread_local Bool s_isThreadReadOnly = false;
+#endif
+
+Bool ReadOnlySimulation::isThreadReadOnly()
+{
+	return s_isThreadReadOnly;
+}
+
+ReadOnlySimulationThread::ReadOnlySimulationThread()
+{
+	DEBUG_ASSERTCRASH(!s_isThreadReadOnly, ("Only one ReadOnlySimulationThread can exist in a thread"));
+	s_isThreadReadOnly = true;
+	// The headers of VC6 do not accept volatile here.
+	::InterlockedIncrement(const_cast<long *>(&ReadOnlySimulation::s_threadCount));
+}
+
+ReadOnlySimulationThread::~ReadOnlySimulationThread()
+{
+	::InterlockedDecrement(const_cast<long *>(&ReadOnlySimulation::s_threadCount));
+	s_isThreadReadOnly = false;
+}
 
 ReadOnlySimulation::ReadOnlySimulation()
 {

@@ -491,11 +491,16 @@ set(GAMEENGINE_SRC
 #    Include/GameLogic/ObjectScriptStatusBits.h
 #    Include/GameLogic/ObjectTypes.h
      Include/GameLogic/Pathfinder/Path.h
-     Include/GameLogic/Pathfinder/PathfindCell.h
+     Include/GameLogic/Pathfinder/PathfindBackground.h
+    Include/GameLogic/Pathfinder/PathfindCell.h
      Include/GameLogic/Pathfinder/PathfindCellInfo.h
      Include/GameLogic/Pathfinder/PathfindCellList.h
      Include/GameLogic/Pathfinder/PathfindConstants.h
+     Include/GameLogic/Pathfinder/PathfindCostIndex.h
      Include/GameLogic/Pathfinder/PathfindLayer.h
+     Include/GameLogic/Pathfinder/PathfindMapChanges.h
+    Include/GameLogic/Pathfinder/PathfindMovementMemo.h
+    Include/GameLogic/Pathfinder/PathfindSearch.h
      Include/GameLogic/Pathfinder/PathfindZoneManager.h
      Include/GameLogic/Pathfinder/PathNode.h
      Include/GameLogic/Pathfinder/ZoneBlock.h
@@ -872,11 +877,16 @@ set(GAMEENGINE_SRC
 #    Source/GameLogic/AI/AIStates.cpp
 #    Source/GameLogic/AI/AITNGuard.cpp
     Source/GameLogic/AI/Pathfinder/Path.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindBackground.cpp
     Source/GameLogic/AI/Pathfinder/PathfindCell.cpp
     Source/GameLogic/AI/Pathfinder/PathfindCellInfo.cpp
     Source/GameLogic/AI/Pathfinder/PathfindCellList.cpp
     Source/GameLogic/AI/Pathfinder/PathfindConstants.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindCostIndex.cpp
     Source/GameLogic/AI/Pathfinder/PathfindLayer.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindMapChanges.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindMovementMemo.cpp
+    Source/GameLogic/AI/Pathfinder/PathfindSearch.cpp
     Source/GameLogic/AI/Pathfinder/PathfindZoneManager.cpp
     Source/GameLogic/AI/Pathfinder/PathNode.cpp
     Source/GameLogic/AI/Pathfinder/ZoneBlock.cpp

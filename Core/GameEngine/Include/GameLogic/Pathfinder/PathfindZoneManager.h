@@ -47,6 +47,13 @@ public:
 
 	void reset();
 
+	/// Read the zones of another manager from now on. They have to remain the same meanwhile. Only the passable flags are its own.
+	void share(const PathfindZoneManager &other);
+	void endSharing();
+
+	void getPassableBlocks(std::vector<UnsignedByte> &blocks) const;
+	Bool hasSamePassableBlocks(const std::vector<UnsignedByte> &blocks) const;
+
 	Bool needToCalculateZones() const {return m_nextFrameToCalculateZones <= TheGameLogic->getFrame() ;} ///< Returns true if the zones need to be recalculated.
 	void markZonesDirty() ; ///< Called when the zones need to be recalculated.
 	void updateZonesForModify( PathfindCell **map,  PathfindLayer layers[], const IRegion2D &structureBounds, const IRegion2D &globalBounds ) ; ///< Called to recalculate an area when a structure has been removed.
@@ -74,10 +81,15 @@ private:
 	void allocateZones();
 	void freeZones();
 	void freeBlocks();
+	void allocatePassableFlags();
+	UnsignedInt getBlockCount() const { return m_zoneBlockExtent.x * m_zoneBlockExtent.y; }
 
 private:
 	ZoneBlock			*m_blockOfZoneBlocks;			///< Zone blocks - Info for hierarchical pathfinding at a "blocky" level.
 	ZoneBlock			**m_zoneBlocks;						///< Zone blocks as a matrix - contains matrix indexing into the map.
+	UnsignedByte	*m_passableFlags;					///< Whether the current search prefers the block. Same order as m_blockOfZoneBlocks.
+	UnsignedInt		m_passableFlagsAllocated;
+	Bool					m_isSharing;							///< The zones and blocks belong to another manager.
 	ICoord2D			m_zoneBlockExtent;				///< Zone block extents. Not the same scale as the pathfind extents.
 
 	UnsignedShort m_maxZone;								///< Max zone used.

@@ -20,6 +20,7 @@
 #include "GameLogic/Pathfinder/PathfindCell.h"
 #include "GameLogic/Pathfinder/PathfindConstants.h"
 #include "GameLogic/Pathfinder/PathfindLayer.h"
+#include "GameLogic/Pathfinder/PathfindMapChanges.h"
 #include "GameLogic/Pathfinder/PathfindZoneManager.h"
 #include "GameLogic/Pathfinder/ZoneBlock.h"
 #include "GameLogic/TerrainLogic.h"
@@ -36,6 +37,9 @@ m_crusherZones(nullptr),
 m_hierarchicalZones(nullptr),
 m_blockOfZoneBlocks(nullptr),
 m_zoneBlocks(nullptr),
+m_passableFlags(nullptr),
+m_passableFlagsAllocated(0),
+m_isSharing(false),
 m_zonesAllocated(0)
 {
 	m_zoneBlockExtent.x = 0;
@@ -44,6 +48,7 @@ m_zonesAllocated(0)
 
 PathfindZoneManager::~PathfindZoneManager()
 {
+	endSharing();
 	freeZones();
 	freeBlocks();
 }
@@ -79,8 +84,72 @@ void PathfindZoneManager::freeBlocks()
 	delete [] m_zoneBlocks;
 	m_zoneBlocks = nullptr;
 
+	delete [] m_passableFlags;
+	m_passableFlags = nullptr;
+	m_passableFlagsAllocated = 0;
+
 	m_zoneBlockExtent.x = 0;
 	m_zoneBlockExtent.y = 0;
+}
+
+void PathfindZoneManager::allocatePassableFlags()
+{
+	if (m_passableFlagsAllocated < getBlockCount()) {
+		delete [] m_passableFlags;
+		m_passableFlagsAllocated = getBlockCount();
+		m_passableFlags = MSGNEW("PathfindZoneBlocks") UnsignedByte[m_passableFlagsAllocated];
+	}
+	setAllPassable();
+}
+
+void PathfindZoneManager::share(const PathfindZoneManager &other)
+{
+	if (!m_isSharing) {
+		freeZones();
+		freeBlocks();
+	}
+	m_isSharing = true;
+
+	m_blockOfZoneBlocks = other.m_blockOfZoneBlocks;
+	m_zoneBlocks = other.m_zoneBlocks;
+	m_zoneBlockExtent = other.m_zoneBlockExtent;
+	m_maxZone = other.m_maxZone;
+	m_zonesAllocated = other.m_zonesAllocated;
+	m_groundCliffZones = other.m_groundCliffZones;
+	m_groundWaterZones = other.m_groundWaterZones;
+	m_groundRubbleZones = other.m_groundRubbleZones;
+	m_terrainZones = other.m_terrainZones;
+	m_crusherZones = other.m_crusherZones;
+	m_hierarchicalZones = other.m_hierarchicalZones;
+	allocatePassableFlags();
+}
+
+void PathfindZoneManager::endSharing()
+{
+	if (!m_isSharing) {
+		return;
+	}
+	m_isSharing = false;
+
+	m_blockOfZoneBlocks = nullptr;
+	m_zoneBlocks = nullptr;
+	m_zonesAllocated = 0;
+	m_groundCliffZones = nullptr;
+	m_groundWaterZones = nullptr;
+	m_groundRubbleZones = nullptr;
+	m_terrainZones = nullptr;
+	m_crusherZones = nullptr;
+	m_hierarchicalZones = nullptr;
+}
+
+void PathfindZoneManager::getPassableBlocks(std::vector<UnsignedByte> &blocks) const
+{
+	blocks.assign(m_passableFlags, m_passableFlags + getBlockCount());
+}
+
+Bool PathfindZoneManager::hasSamePassableBlocks(const std::vector<UnsignedByte> &blocks) const
+{
+	return blocks.size() == getBlockCount() && std::equal(blocks.begin(), blocks.end(), m_passableFlags);
 }
 
 /* Allocate zone equivalency arrays large enough to hold m_maxZone entries.  If the arrays are already
@@ -122,6 +191,8 @@ void PathfindZoneManager::allocateBlocks(const IRegion2D &globalBounds)
 	for (i=0; i<m_zoneBlockExtent.x; i++) {
 		m_zoneBlocks[i] = &m_blockOfZoneBlocks[i*(m_zoneBlockExtent.y)];
 	}
+	allocatePassableFlags();
+	PathfindMapChanges::onMapChanged();
 }
 
 void PathfindZoneManager::reset()  ///< Called when the map is reset.
@@ -164,6 +235,8 @@ void PathfindZoneManager::calculateZones( PathfindCell **map, PathfindLayer laye
 	QueryPerformanceCounter((LARGE_INTEGER *)&startTime64);
 #endif
 #endif
+
+	PathfindMapChanges::onMapChanged();
 
 	m_maxZone = 1;	// we start using zone 0 as a flag.
 	const Int maxZones=24000;
@@ -500,6 +573,8 @@ void PathfindZoneManager::updateZonesForModify(PathfindCell **map, PathfindLayer
 	QueryPerformanceCounter((LARGE_INTEGER *)&startTime64);
 #endif
 #endif
+	PathfindMapChanges::onMapChanged();
+
 	IRegion2D bounds = structureBounds;
 	bounds.hi.x++;
 	bounds.hi.y++;
@@ -613,26 +688,16 @@ void PathfindZoneManager::updateZonesForModify(PathfindCell **map, PathfindLayer
 // Clear the passable flags.
 //
 void PathfindZoneManager::clearPassableFlags()
-{	Int blockX;
-	Int blockY;
-	for (blockX = 0; blockX<m_zoneBlockExtent.x; blockX++) {
-		for (blockY = 0; blockY<m_zoneBlockExtent.y; blockY++) {
-			m_zoneBlocks[blockX][blockY].setPassable(false);
-		}
-	}
+{
+	std::fill(m_passableFlags, m_passableFlags + getBlockCount(), (UnsignedByte)0);
 }
 
 //
 // Set the passable flags.
 //
 void PathfindZoneManager::setAllPassable()
-{	Int blockX;
-	Int blockY;
-	for (blockX = 0; blockX<m_zoneBlockExtent.x; blockX++) {
-		for (blockY = 0; blockY<m_zoneBlockExtent.y; blockY++) {
-			m_zoneBlocks[blockX][blockY].setPassable(true);
-		}
-	}
+{
+	std::fill(m_passableFlags, m_passableFlags + getBlockCount(), (UnsignedByte)1);
 }
 
 //
@@ -651,7 +716,7 @@ void PathfindZoneManager::setPassable(Int cellX, Int cellY, Bool passable)
 		DEBUG_CRASH(("Invalid block."));
 		return;
 	}
-	m_zoneBlocks[blockX][blockY].setPassable(passable);
+	m_passableFlags[blockX*m_zoneBlockExtent.y + blockY] = (passable != 0);
 }
 
 //
@@ -670,7 +735,7 @@ Bool PathfindZoneManager::isPassable(Int cellX, Int cellY) const
 		DEBUG_CRASH(("Invalid block."));
 		return false;
 	}
-	return m_zoneBlocks[blockX][blockY].isPassable();
+	return m_passableFlags[blockX*m_zoneBlockExtent.y + blockY];
 }
 
 //
@@ -687,7 +752,7 @@ Bool PathfindZoneManager::clipIsPassable(Int cellX, Int cellY) const
 	if (blockY<0 || blockY>=m_zoneBlockExtent.y) {
 		return false;
 	}
-	return m_zoneBlocks[blockX][blockY].isPassable();
+	return m_passableFlags[blockX*m_zoneBlockExtent.y + blockY];
 }
 
 //
@@ -707,6 +772,7 @@ void PathfindZoneManager::setBridge(Int cellX, Int cellY, Bool bridge)
 		return;
 	}
 	m_zoneBlocks[blockX][blockY].setInteractsWithBridge(bridge);
+	PathfindMapChanges::onMapChanged();
 }
 
 

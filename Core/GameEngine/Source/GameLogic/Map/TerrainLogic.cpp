@@ -44,6 +44,7 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/Pathfinder/PathfindMapChanges.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Damage.h"
 #include "GameLogic/Object.h"
@@ -2676,6 +2677,8 @@ void TerrainLogic::setActiveBoundary(Int newActiveBoundary)
 // ------------------------------------------------------------------------------------------------
 void TerrainLogic::flattenTerrain(Object *obj)
 {
+	PathfindMapChanges::onMapChanged();
+
 	if (obj->getGeometryInfo().getIsSmall()) {
 		return;
 	}
@@ -2900,6 +2903,8 @@ void TerrainLogic::flattenTerrain(Object *obj)
 // ------------------------------------------------------------------------------------------------
 void TerrainLogic::createCraterInTerrain(Object *obj)
 {
+	PathfindMapChanges::onMapChanged();
+
 	if (obj->getGeometryInfo().getIsSmall())
 		return;
 

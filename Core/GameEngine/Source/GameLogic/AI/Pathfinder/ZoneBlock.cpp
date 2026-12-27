@@ -33,7 +33,6 @@ m_interactsWithBridge(FALSE)
 	m_cellOrigin.x = 0;
 	m_cellOrigin.y = 0;
 	m_firstZone = 0;
-	m_markedPassable = TRUE;
 }
 
 ZoneBlock::~ZoneBlock()

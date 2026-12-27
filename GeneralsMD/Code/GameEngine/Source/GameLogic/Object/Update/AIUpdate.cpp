@@ -474,6 +474,72 @@ void AIUpdateInterface::doPathfind( PathfindServicesInterface *pathfinder )
 #endif
 }
 
+/* Looks ahead at the paths that doPathfind is going to search. Only tells about paths that can be searched in the background.
+It does no harm if doPathfind searches something else then, because the result is only used if it is for the same search. */
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::getPathfindRequest( Int number, PathfindRequest &request ) const
+{
+	if (!m_waitingForPath || m_isSafePath || m_isBlockedAndStuck || isAircraftThatAdjustsDestination()) {
+		return FALSE;
+	}
+
+	request.locomotorSet = &m_locomotorSet;
+	request.destination = m_requestedDestination;
+	request.ignoreObstacleID = getIgnoredObstacleID();
+	request.unitIgnoreObstacleID = getIgnoredObstacleID();
+	if (m_isApproachPath && isDoingGroundMovement()) {
+		request.ignoreObstacleID = INVALID_ID;
+		request.findsClosestOnly = TRUE;
+		request.pathCostMultiplier = 0.2f;
+		return number == 0;
+	}
+
+	if (canComputeQuickPath()) {
+		return FALSE;
+	}
+
+	if (m_isAttackPath) {
+		const Object *victim = m_requestedVictimID != INVALID_ID ? TheGameLogic->findObjectByID(m_requestedVictimID) : nullptr;
+		if (number == 0) {
+			// The same as in computeAttackPath.
+			const Weapon *weapon = getObject()->getCurrentWeapon();
+			if (!weapon || weapon->isContactWeapon() || (victim && victim->isKindOf(KINDOF_BRIDGE))) {
+				return FALSE;
+			}
+			request.weapon = weapon;
+			request.victim = victim;
+			if (victim) {
+				request.destination = *victim->getPosition();
+			}
+			request.destination.z = TheTerrainLogic->getLayerHeight(request.destination.x, request.destination.y, victim ? victim->getLayer() : LAYER_GROUND);
+			return TRUE;
+		}
+
+		// This follows if there is no place to attack from.
+		if (victim) {
+			request.destination = *victim->getPosition();
+			request.adjustsDestination = TRUE;
+			request.ignoreObstacleID = victim->getID();
+			request.unitIgnoreObstacleID = victim->getID();
+		}
+	} else if (number != 0) {
+		return FALSE;
+	}
+
+	// The remaining cases have to be the same as in computePath.
+	Region3D extent;
+	TheTerrainLogic->getMaximumPathfindExtent(&extent);
+	if (!extent.containsWithin(m_requestedDestination.asCoord2D()) && !extent.containsWithin(getObject()->getPosition()->asCoord2D())) {
+		return FALSE;
+	}
+	if (m_stateMachine->getCurrentStateID() == AI_FOLLOW_EXITPRODUCTION_PATH && canPathThroughUnits()) {
+		return FALSE;
+	}
+
+	request.isLineEnough = !m_isFinalGoal;
+	return TRUE;
+}
+
 /* Requests a path to be found.  Note that if it is possible to do it without having to use the
 pathfinder (air units just move point to point) it generates the path immediately.  Otherwise the path
 will be processed when we get to the front of the pathfind queue. jba */
@@ -1591,7 +1657,7 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 /**
  * See if we can do a quick path without pathfinding.
  */
-Bool AIUpdateInterface::canComputeQuickPath()
+Bool AIUpdateInterface::canComputeQuickPath() const
 {
 	/* Basically, if a unit is moving through the air, we can quick path.  jba. */
 	Bool landBound = FALSE;

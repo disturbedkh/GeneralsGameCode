@@ -35,11 +35,28 @@ public:
 	ReadOnlySimulation();
 	~ReadOnlySimulation();
 
-	static Bool isActive() { return s_count > 0; }
+	static Bool isActive() { return s_count > 0 || (s_threadCount > 0 && isThreadReadOnly()); }
 
 private:
+	friend class ReadOnlySimulationThread;
+
+	static Bool isThreadReadOnly();
+
 	ReadOnlySimulation(const ReadOnlySimulation &);
 	ReadOnlySimulation &operator=(const ReadOnlySimulation &);
 
 	static Int s_count;
+	static volatile long s_threadCount; ///< The number of ReadOnlySimulationThreads.
+};
+
+// The same for a single thread, which works in the background while the main thread does something else.
+class ReadOnlySimulationThread
+{
+public:
+	ReadOnlySimulationThread();
+	~ReadOnlySimulationThread();
+
+private:
+	ReadOnlySimulationThread(const ReadOnlySimulationThread &);
+	ReadOnlySimulationThread &operator=(const ReadOnlySimulationThread &);
 };

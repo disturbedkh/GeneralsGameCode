@@ -34,11 +34,15 @@
 #include "GameLogic/LocomotorSet.h"
 
 #include "Pathfinder/Path.h"
+#include "Pathfinder/PathfindBackground.h"
 #include "Pathfinder/PathfindCell.h"
 #include "Pathfinder/PathfindCellInfo.h"
 #include "Pathfinder/PathfindCellList.h"
 #include "Pathfinder/PathfindConstants.h"
+#include "Pathfinder/PathfindCostIndex.h"
 #include "Pathfinder/PathfindLayer.h"
+#include "Pathfinder/PathfindMovementMemo.h"
+#include "Pathfinder/PathfindSearch.h"
 #include "Pathfinder/PathfindZoneManager.h"
 #include "Pathfinder/PathNode.h"
 #include "Pathfinder/ZoneBlock.h"
@@ -53,8 +57,6 @@ class PathfindCell;
 
 #define PATHFIND_CLOSE_ENOUGH 1.0f
 #define PATH_MAX_PRIORITY 0x7FFFFFFF
-
-#define INFANTRY_MOVES_THROUGH_INFANTRY
 
 #if !RETAIL_COMPATIBLE_PATHFINDING
 #undef RETAIL_COMPATIBLE_PATHFINDING_ALLOCATION
@@ -109,6 +111,8 @@ public:
  */
 class Pathfinder : PathfindServicesInterface, public Snapshot
 {
+	friend class PathfindSearcher;
+
 // The following routines are private, but available through the doPathfind callback to aiInterface. jba.
 private:
 	virtual Path *findPath( Object *obj, const LocomotorSet& locomotorSet, const Coord3D *from, const Coord3D *to) override;	///< Find a short, valid path between given locations
@@ -133,6 +137,7 @@ private:
 
 public:
 	Pathfinder();
+	explicit Pathfinder(PathfindSearcher &searcher); ///< Searches on a copy of the map in another thread.
 	~Pathfinder() ;
 
 	void reset();														///< Reset system in preparation for new map
@@ -149,6 +154,10 @@ public:
 
 	Bool queueForPath(ObjectID id);	 ///< The object wants to request a pathfind, so put it on the list to process.
 	void processPathfindQueue(); ///< Process some or all of the queued pathfinds.
+
+	void startBackgroundSearches(); ///< Search the next few paths of the queue in other threads. The simulation must not change until they are finished.
+	void finishBackgroundSearches(); ///< Wait for the other threads.
+	void discardBackgroundSearches(); ///< Wait for the other threads and forget what they found.
 	void forceMapRecalculation();	///< Force pathfind map recomputation. If region is given, only that area is recomputed
 
 	/** Returns an aircraft path to the goal.  */
@@ -274,10 +283,33 @@ protected:
 	void getRadiusAndCenter(const Object *obj, Int &iRadius, Bool &center);
 	void adjustCoordToCell(Int cellX, Int cellY, Bool centerInCell, Coord3D &pos, PathfindLayerEnum layer);
 	Bool checkDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell);
+	Bool computeDestination(const Object *obj, Int cellX, Int cellY, PathfindLayerEnum layer, Int iRadius, Bool centerInCell); ///< Does the work of checkDestination without looking up or storing the answer.
 	Bool checkForMovement(const Object *obj, TCheckMovementInfo &info);
+	Bool isLineOpen(PathfindCell *from, PathfindCell *to, Int to_x, Int to_y, const LocomotorSet& locomotorSet,
+		Bool isHuman, Bool isCrusher, Bool centerInCell, Int radius, const Object *obj);
+	Bool computeMovement(const Object *obj, TCheckMovementInfo &info); ///< Does the work of checkForMovement without looking up or storing the answer.
 	Bool segmentIntersectsTallBuilding(const PathNode *curNode, PathNode *nextNode,
 		ObjectID ignoreBuilding, Coord3D *insertPos1, Coord3D *insertPos2, Coord3D *insertPos3);	///< Return true if the straight line between the given points intersects a tall building.
 	Bool circleClipsTallBuilding(const Coord3D *from, const Coord3D *to, Real radius, ObjectID ignoreBuilding, Coord3D *adjustTo);	///< Return true if the circle at the end of the line between the given points intersects a tall building.
+
+	void switchToFixedPathfinding(); ///< The retail compatible pathfinding cannot go on.
+	PathfindLayerEnum getDestinationLayer(const Coord3D *pos) const;
+
+	// The next ones are for searches in the background.
+	ObjectID getIgnoredObstacleID(const AIUpdateInterface *ai) const; ///< What the unit ignores.
+	void beginOnCopy(const Pathfinder &master, PathfindCell **map, const Object *obj);
+	void searchForRequest(Object *obj, const PathfindRequest &request);
+	PathfindSearchKey describeSearch(PathfindSearchKey::Type type, const Object *obj, const LocomotorSet &locomotorSet, Bool isHuman,
+		Int radius, Bool centerInCell, const ICoord2D &unitCell, PathfindCell *startCell, PathfindCell *goalCell) const;
+	void describeAttack(PathfindSearchKey &key, const Object *obj, const Object *victim, const Coord3D *victimPos, const Weapon *weapon, Int distance) const;
+	/// If the main loop of this search has run in the background already, then take over how far it got and return true.
+	Bool restoreSearch(const PathfindSearchKey &key, const Object *obj, PathfindCell *startCell, PathfindCell *goalCell, PathfindSearchState &state);
+	Bool continueSearch(const PathfindSearchKey &key, PathfindSearchState &state); ///< Whether the main loop has to examine another cell.
+	void endSearch(const PathfindSearchKey &key, const PathfindSearchState &state);
+	void compareSearch(const PathfindSearchKey &key, const PathfindSearchState &state);
+	Bool writeSearch(const PathfindSearchKey &key, const PathfindSearchState &state, PathfindSearchResult &result);
+	Bool hasSameAnswers(const Object *obj, const PathfindMovementMemo &memo, const ICoord2D &cell, const PathfindSearchKey &key);
+	void addToRecord(PathfindCell *cell, Bool hadInfo, Bool isCounted) { if (m_searchRecord.isActive()) m_searchRecord.add(cell, hadInfo, isCounted); }
 
 	enum {NO_ATTACK=0};
 	Int examineNeighboringCells(PathfindCell *parentCell, PathfindCell *goalCell,
@@ -358,8 +390,17 @@ private:
 	IRegion2D m_extent;														///< Grid extent limits
 	IRegion2D m_logicalExtent;										///< Logical grid extent limits
 
+	PathfindCostIndex m_costIndex;								///< Finds the place of a cell in the open list
 	PathfindCellList m_openList;									///< Cells ready to be explored
 	PathfindCellList m_closedList;								///< Cells already explored
+
+	PathfindMovementMemo m_movementMemo;					///< Answers of checkForMovement during a search
+
+	PathfindSearcher *m_searcher;									///< Only set if this one searches on a copy of the map
+	ObjectID m_unitIgnoreObstacleID;							///< What the unit ignores. Only used if this one searches on a copy of the map
+	PathfindBackground *m_background;							///< Searches paths in other threads
+	PathfindSearchRecord m_searchRecord;					///< Cells of the current search
+	const PathfindSearchResult *m_searchToCompare;	///< What the background found for the current search
 
 	Bool m_isMapReady;														///< True if all cells of map have been classified
 	Bool m_isTunneling;														///< True if path started in an obstacle
@@ -468,7 +509,11 @@ inline PathfindCell *Pathfinder::getCell( PathfindLayerEnum layer, Int x, Int y 
 			cell = m_layers[layer].getCell(x, y);
 			if (cell)
 				return cell;
+			if (m_searcher)
+				m_searcher->giveUp(); // Only the ground is copied.
 		}
+		if (m_searcher)
+			m_searcher->prepareCell(x, y);
 		return &m_map[x][y];
 	}
 	else
