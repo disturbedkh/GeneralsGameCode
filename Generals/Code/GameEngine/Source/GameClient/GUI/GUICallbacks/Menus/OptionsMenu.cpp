@@ -813,6 +813,16 @@ static void saveOptions()
 	}
 
 	//-------------------------------------------------------------------------------------------------
+	// Set Camera Zoom Out Limit
+	{
+		Int percent = pref->getCameraZoomOutLimit();
+		AsciiString prefString;
+		prefString.format("%d", percent);
+		(*pref)["CameraZoomOutLimit"] = prefString;
+		TheWritableGlobalData->m_cameraZoomOutLimit = percent / 100.0f;
+	}
+
+	//-------------------------------------------------------------------------------------------------
 	// Set JPEG screenshot quality
 	{
 		Int quality = pref->getJpegQuality();

@@ -132,4 +132,6 @@ public:
 	Bool getShowMoneyPerMinute() const;
 
 	Real getGameWindowTransitionSpeedMultiplier() const;
+
+	Int getCameraZoomOutLimit() const; ///< In percent of the default camera height
 };

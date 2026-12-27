@@ -909,3 +909,14 @@ Real OptionPreferences::getGameWindowTransitionSpeedMultiplier() const
 	Real speed = (Real) atof(it->second.str());
 	return std::clamp(speed, 1.0f, 1000.0f);
 }
+
+Int OptionPreferences::getCameraZoomOutLimit() const
+{
+	OptionPreferences::const_iterator it = find("CameraZoomOutLimit");
+	if (it == end())
+		return 200;
+
+	// 100 is the regular limit of the game.
+	const Int percent = atoi(it->second.str());
+	return std::clamp(percent, 100, 400);
+}
