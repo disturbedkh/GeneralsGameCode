@@ -40,12 +40,13 @@ ReadOnlySimulationThread::ReadOnlySimulationThread()
 {
 	DEBUG_ASSERTCRASH(!s_isThreadReadOnly, ("Only one ReadOnlySimulationThread can exist in a thread"));
 	s_isThreadReadOnly = true;
-	::InterlockedIncrement(&ReadOnlySimulation::s_threadCount);
+	// The headers of VC6 do not accept volatile here.
+	::InterlockedIncrement(const_cast<long *>(&ReadOnlySimulation::s_threadCount));
 }
 
 ReadOnlySimulationThread::~ReadOnlySimulationThread()
 {
-	::InterlockedDecrement(&ReadOnlySimulation::s_threadCount);
+	::InterlockedDecrement(const_cast<long *>(&ReadOnlySimulation::s_threadCount));
 	s_isThreadReadOnly = false;
 }
 
